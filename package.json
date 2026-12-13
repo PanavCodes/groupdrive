@@ -1,0 +1,22 @@
+{
+  "name": "convoy-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @convoy/web dev",
+    "build": "pnpm --filter @convoy/web build",
+    "start": "pnpm --filter @convoy/web start",
+    "lint": "pnpm --filter @convoy/web lint",
+    "typecheck": "pnpm --filter @convoy/web typecheck",
+    "test": "pnpm --filter @convoy/web test",
+    "test:coverage": "pnpm --filter @convoy/web test:coverage",
+    "test:rls": "pnpm --filter @convoy/web test:rls",
+    "test:raw-phone": "pnpm --filter @convoy/web test:raw-phone",
+    "e2e": "pnpm --filter @convoy/web e2e",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @convoy/web db:migrate",
+    "db:seed": "pnpm --filter @convoy/web db:seed"
+  }
+}

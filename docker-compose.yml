@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: convoy-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: convoy_owner
+      POSTGRES_PASSWORD: convoy_owner_dev
+      POSTGRES_DB: convoy
+    ports:
+      - "5433:5432"
+    volumes:
+      - convoy_pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U convoy_owner -d convoy"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  convoy_pgdata:
