@@ -143,7 +143,3 @@ scripts/           Repository checks
 - No service-role keys or real credentials in client code or source control.
 - Row-level security on every table, with tests.
 - No PII or OTPs in logs, analytics or error reports.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
