@@ -34,10 +34,12 @@ export interface CatalogModelView {
   maxOnRoadPaise: number;
   openPoolCount: number;
   activePool: {
+    id: string;
     slug: string;
     state: string;
     memberCount: number;
     minSize: number;
+    targetSize: number;
   } | null;
   variants: CatalogVariantView[];
 }
@@ -94,10 +96,12 @@ export async function getCatalogForLaunchMarket(): Promise<{
 
   const activePoolRows = await db
     .select({
+      id: schema.pools.id,
       modelId: schema.pools.modelId,
       slug: schema.pools.slug,
       state: schema.pools.state,
       minSize: schema.pools.minSize,
+      targetSize: schema.pools.targetSize,
       memberCount: sql<number>`(
         SELECT count(*)::int FROM pool_members pm
         WHERE pm.pool_id = pools.id AND pm.left_at IS NULL
@@ -112,17 +116,19 @@ export async function getCatalogForLaunchMarket(): Promise<{
   const poolCountByModel = new Map<string, number>();
   const activePoolByModel = new Map<
     string,
-    { slug: string; state: string; memberCount: number; minSize: number }
+    { id: string; slug: string; state: string; memberCount: number; minSize: number; targetSize: number }
   >();
   for (const row of activePoolRows) {
     if (!row.modelId) continue;
     poolCountByModel.set(row.modelId, (poolCountByModel.get(row.modelId) ?? 0) + 1);
     if (!activePoolByModel.has(row.modelId)) {
       activePoolByModel.set(row.modelId, {
+        id: row.id,
         slug: row.slug,
         state: row.state,
         memberCount: row.memberCount,
         minSize: row.minSize,
+        targetSize: row.targetSize,
       });
     }
   }

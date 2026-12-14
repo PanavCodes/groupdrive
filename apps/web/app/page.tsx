@@ -1,562 +1,440 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Building2,
-  CheckCircle2,
+  Check,
   ChevronDown,
-  FileCheck2,
+  FileText,
   IndianRupee,
   Lock,
-  MapPin,
   ShieldCheck,
+  X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { BrandShowcase } from "@/components/domain/BrandShowcase";
 import { BudgetExplorer } from "@/components/domain/BudgetExplorer";
 import { CarMediaFrame } from "@/components/domain/CarMediaFrame";
-import { Countdown } from "@/components/domain/Countdown";
-import { HomeProofTabs } from "@/components/domain/HomeProofTabs";
-import { HowItWorksInteractive } from "@/components/domain/HowItWorksInteractive";
-import { OtpLoginForm } from "@/components/domain/OtpLoginForm";
-import { PoolProgress } from "@/components/domain/PoolProgress";
-import { getVerifiedSession } from "@/lib/auth/session";
-import { LAUNCH_MARKET_COVERAGE, LAUNCH_MARKET_LABEL } from "@/lib/market";
-import { formatInrShort } from "@/lib/money/inr";
-import {
-  getCatalogForLaunchMarket,
-  getHeroShowcasePool,
-  getSavingsLedgerEntries,
-} from "@/lib/queries/catalog";
-import { getEnv } from "@/lib/validators/env";
+import { CityCoverageSection } from "@/components/domain/CityCoverageSection";
+import { PoolCard } from "@/components/domain/PoolCard";
+import { estimateOnRoadPrice, type FuelType } from "@/lib/domain/pricing";
+import { LAUNCH_MARKET_COVERAGE } from "@/lib/market";
+import { formatInrExact } from "@/lib/money/inr";
+import { getCatalogForLaunchMarket, getSavingsLedgerEntries } from "@/lib/queries/catalog";
+import { listPublicPools } from "@/lib/queries/pools";
 
 export const dynamic = "force-dynamic";
 
+const TRUST_POINTS = [
+  { icon: IndianRupee, title: "Free for buyers", body: "Dealers pay us only after a car is delivered." },
+  { icon: Lock, title: "Your number stays private", body: "No WhatsApp groups. Dealers get it only if you say yes." },
+  { icon: FileText, title: "Every rupee itemised", body: "RTO, insurance, TCS and extras listed line by line." },
+  { icon: ShieldCheck, title: "Verified dealers only", body: "GST and brand authorisation checked by our team." },
+] as const;
+
+const STEPS = [
+  {
+    title: "Join a pool for your car",
+    body: "Pick the model and variants you want. Joining is free, and you can leave any time before the pool locks.",
+  },
+  {
+    title: "Dealers send sealed offers",
+    body: "Authorised dealers bid for the whole group. No dealer can see another dealer's offer.",
+  },
+  {
+    title: "Compare and buy direct",
+    body: "See every offer side by side, itemised. Pick one and buy from the showroom in your own name.",
+  },
+] as const;
+
+const COMPARISON_ROWS = [
+  { label: "Who negotiates", alone: "You, one showroom at a time", group: "Whoever is loudest in the chat", us: "Dealers compete for the whole pool" },
+  { label: "Your phone number", alone: "Shared with every showroom", group: "Visible to every group member", us: "Private until you choose a dealer" },
+  { label: "Price clarity", alone: "Extras appear at billing", group: "Screenshots and rumours", us: "Itemised on-road offer, no hidden charges" },
+  { label: "Who you deal with", alone: "Any showroom, unchecked", group: "Unknown members and brokers", us: "Dealers verified by our team" },
+] as const;
+
+const FAQS = [
+  {
+    question: "Do I buy the car from GroupDrive?",
+    answer:
+      "No. You buy directly from the authorised showroom. The invoice, registration and OEM warranty are in your name.",
+  },
+  {
+    question: "Does joining a pool commit me to buying?",
+    answer:
+      "No. Joining is free and you can leave before the pool locks for bidding. Accepting an offer always needs your confirmation.",
+  },
+  {
+    question: "When does a dealer get my phone number?",
+    answer:
+      "Only after you accept an offer and agree to share it with that one dealer. Until then dealers see only how many buyers want which variant.",
+  },
+  {
+    question: "How does GroupDrive make money?",
+    answer:
+      "The winning dealer pays a fixed fee after your car is delivered. We never add a margin to the car price or take deposits.",
+  },
+] as const;
+
+function fuelFromVariantName(variantName: string): FuelType {
+  const name = variantName.toLowerCase();
+  if (name.includes("diesel")) return "diesel";
+  if (name.includes("cng")) return "cng";
+  if (name.includes("hybrid")) return "hybrid";
+  if (name.includes("ev") || name.includes("electric")) return "ev";
+  return "petrol";
+}
+
 export default async function HomePage() {
-  const [heroPool, catalog, ledgerEntries, session] = await Promise.all([
-    getHeroShowcasePool(),
+  const [catalog, ledgerEntries, pools] = await Promise.all([
     getCatalogForLaunchMarket(),
     getSavingsLedgerEntries(),
-    getVerifiedSession(),
+    listPublicPools({ sort: "closing" }),
   ]);
 
-  const env = getEnv();
-  const allowDevBypass = env.ALLOW_DEV_OTP_BYPASS && env.NODE_ENV !== "production";
+  const example = ledgerEntries[0] ?? null;
+  const exampleModel = example
+    ? catalog.models.find(
+        (model) => model.brandName === example.brandName && model.name === example.modelName
+      )
+    : undefined;
+  const exampleBreakdown = example
+    ? estimateOnRoadPrice({
+        stateCode: "MH",
+        exShowroomPaise: example.exShowroomPaise,
+        fuel: fuelFromVariantName(example.variantName),
+      })
+    : null;
 
-  const totalVariants = catalog.models.reduce((sum, model) => sum + model.variants.length, 0);
-  const openPoolModelsCount = catalog.models.filter((model) => model.openPoolCount > 0).length;
-
-  const leadModel =
-    catalog.models.find((model) => model.slug === heroPool?.modelSlug) ?? catalog.models[0];
-  const supportingModels: typeof catalog.models = [];
-  for (const slug of ["hyundai-creta", "tata-curvv-ev", "maruti-grand-vitara", "maruti-brezza"]) {
-    const model = catalog.models.find((item) => item.slug === slug);
-    if (model && model.id !== leadModel?.id) supportingModels.push(model);
-    if (supportingModels.length === 2) break;
-  }
-
-  const dashboardHref = session
-    ? session.role === "admin"
-      ? "/admin"
-      : session.role === "dealer"
-        ? "/dealer"
-        : "/dashboard"
-    : "/login";
+  const activePools = pools.filter((pool) =>
+    ["open", "locked", "bidding", "awarded"].includes(pool.state)
+  );
+  const buyersInActivePools = activePools.reduce((sum, pool) => sum + Number(pool.memberCount), 0);
+  const openPools = pools.filter((pool) => pool.state === "open").slice(0, 3);
+  const featuredPools = openPools.length > 0 ? openPools : pools.slice(0, 3);
 
   return (
-    <div className="divide-y divide-[var(--border)]">
-      {/* 1. Hero & Live Pool Snapshot */}
-      <section className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10 lg:py-12">
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
-          <div className="space-y-5 lg:col-span-5">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-                  Group car buying
-                </p>
-                <Badge variant="neutral">{LAUNCH_MARKET_LABEL}</Badge>
-              </div>
-              <p className="flex items-center gap-1.5 text-sm text-[var(--muted)]">
-                <MapPin className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-                {LAUNCH_MARKET_COVERAGE}
-              </p>
-            </div>
-
-            <h1 className="max-w-none text-[36px] font-semibold leading-[1.06] tracking-tight text-[var(--text)] sm:text-[44px] lg:text-[50px]">
-              Choose your next car. Compare sealed bids.
+    <div>
+      {/* 1. Hero: the promise, and a real price tag that proves it */}
+      <section className="border-b border-[var(--border)]">
+        <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-12 lg:py-20">
+          <div className="space-y-6 lg:col-span-6">
+            <p className="eyebrow">{LAUNCH_MARKET_COVERAGE}</p>
+            <h1 className="text-[40px] leading-[1.05] text-[var(--text)] sm:text-[56px] lg:text-[64px]">
+              Buy your car together. Pay less.
             </h1>
-
-            <p className="max-w-[52ch] text-base leading-relaxed text-[var(--muted)]">
-              Join a private buyer pool for ₹0. Verified {catalog.city.name} dealerships submit
-              itemised on-road offers. Compare them side-by-side, then buy directly from the
-              authorised showroom.
+            <p className="max-w-[48ch] text-lg leading-relaxed text-[var(--muted)]">
+              Join other {catalog.city.name} buyers who want the same car. Verified dealers send
+              sealed, itemised offers for the whole group. You compare them and buy directly from
+              the showroom.
             </p>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3">
               <Button size="lg" asChild>
                 <Link href="/cars">
-                  Explore cars <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Find my car <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
               <Button size="lg" variant="secondary" asChild>
-                <a href="#account-signin">
-                  {session ? "Go to Workspace" : "Sign in free"}
-                </a>
+                <Link href="/how-it-works">How it works</Link>
               </Button>
-              <Link
-                href="/how-it-works"
-                className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--text)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
-              >
-                How GroupDrive works
-              </Link>
             </div>
-
-            <ul className="flex flex-wrap gap-x-5 gap-y-2 border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
-              {[
-                "₹0 buyer fee",
-                "Zero WhatsApp group leaks",
-                "Sealed blind dealer bids",
-                "Direct OEM billing",
-              ].map((item) => (
-                <li key={item} className="flex items-center gap-2">
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
-                    aria-hidden="true"
-                  />
-                  {item}
-                </li>
-              ))}
-            </ul>
+            <p className="text-sm text-[var(--muted)]">
+              Free for buyers · No WhatsApp groups · Leave any time before bidding
+            </p>
           </div>
 
-          <div className="lg:col-span-7">
-            <div className="grid grid-cols-12 items-start gap-3 sm:gap-4">
-              <figure className="col-span-12 min-w-0 sm:col-span-8">
-                <Link
-                  href={leadModel ? `/cars/${leadModel.slug}` : "/cars"}
-                  className="group block overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-subtle)]"
-                  aria-label={
-                    leadModel ? `Explore ${leadModel.brandName} ${leadModel.name}` : "Explore cars"
-                  }
-                >
+          <div className="lg:col-span-6">
+            {example ? (
+              <figure className="overflow-hidden rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--sh-2)]">
+                {exampleModel ? (
                   <CarMediaFrame
-                    modelSlug={heroPool?.modelSlug ?? leadModel?.slug}
-                    alt={
-                      leadModel
-                        ? `${leadModel.brandName} ${leadModel.name}`
-                        : "Cars available in the GroupDrive catalog"
-                    }
+                    modelSlug={exampleModel.slug}
+                    alt={`${example.brandName} ${example.modelName}`}
                     priority
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 66vw, 460px"
-                    className="aspect-[16/10] border-0"
+                    sizes="(max-width: 1024px) 100vw, 560px"
+                    className="aspect-[16/8] rounded-none border-0 border-b border-[var(--border)]"
                   />
-                </Link>
-                <figcaption className="flex items-end justify-between gap-2 pt-2.5">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
-                      Featured pool model
+                ) : null}
+                <div className="space-y-5 p-5 sm:p-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-sm font-semibold text-[var(--text)]">
+                      {example.brandName} {example.modelName}{" "}
+                      <span className="font-normal text-[var(--muted)]">{example.variantName}</span>
                     </p>
-                    <p className="truncate text-sm font-semibold text-[var(--text)]">
-                      {leadModel ? `${leadModel.brandName} ${leadModel.name}` : "Explore the catalog"}
-                    </p>
-                  </div>
-                  {leadModel ? (
-                    <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--muted)]">
-                      From {formatInrShort(leadModel.minOnRoadPaise)}
-                    </span>
-                  ) : null}
-                </figcaption>
-              </figure>
-
-              <div className="col-span-12 grid grid-cols-2 gap-3 sm:col-span-4 sm:grid-cols-1 sm:gap-4">
-                {supportingModels.map((model) => (
-                  <figure key={model.id} className="min-w-0">
-                    <Link
-                      href={`/cars/${model.slug}`}
-                      className="group block overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-subtle)]"
-                      aria-label={`Explore ${model.brandName} ${model.name}`}
-                    >
-                      <CarMediaFrame
-                        modelSlug={model.slug}
-                        alt={`${model.brandName} ${model.name}`}
-                        sizes="(max-width: 640px) 46vw, (max-width: 1024px) 33vw, 200px"
-                        className="aspect-[16/10] border-0 sm:aspect-[4/3]"
-                      />
-                    </Link>
-                    <figcaption className="pt-2">
-                      <p className="truncate text-xs font-semibold text-[var(--text)]">
-                        {model.brandName} {model.name}
-                      </p>
-                      <p className="mt-0.5 text-[11px] tabular-nums text-[var(--muted)]">
-                        From {formatInrShort(model.minOnRoadPaise)}
-                      </p>
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
-            </div>
-
-            {heroPool ? (
-              <div className="mt-5 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--sh-1)]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={heroPool.state === "open" ? "accent" : "neutral"}>
-                      {heroPool.state === "open"
-                        ? "Open buyer pool"
-                        : heroPool.state === "bidding"
-                          ? "Dealer bidding"
-                          : "Offers ready"}
-                    </Badge>
-                    <span className="text-xs text-[var(--muted)]">
-                      {heroPool.cityName} · Buyer identities private
-                    </span>
-                  </div>
-                  <Countdown targetDate={heroPool.closesAt} />
-                </div>
-
-                <div className="mt-3 space-y-3">
-                  <div className="space-y-2">
-                    <h2 className="text-base font-semibold text-[var(--text)]">
-                      <Link
-                        href={`/pools/${heroPool.slug}`}
-                        className="underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)]"
-                      >
-                        {heroPool.title}
-                      </Link>
-                    </h2>
-                    <PoolProgress
-                      memberCount={heroPool.memberCount}
-                      minSize={heroPool.minSize}
-                      targetSize={heroPool.targetSize}
-                    />
+                    <p className="text-xs text-[var(--muted)]">Pool of {example.poolSize} buyers</p>
                   </div>
 
-                  <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
-                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs tabular-nums">
-                      <div>
-                        <p className="text-[var(--muted)]">Reference ex-showroom</p>
-                        <p className="mt-0.5 font-semibold text-[var(--text)]">
-                          {formatInrShort(heroPool.sampleExShowroomPaise)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[var(--muted)]">Est. on-road</p>
-                        <p className="mt-0.5 font-semibold text-[var(--text)]">
-                          {formatInrShort(heroPool.sampleOnRoadPaise)}
-                        </p>
-                      </div>
+                  <dl className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="text-sm text-[var(--muted)]">Best walk-in quote</dt>
+                      <dd className="price text-lg text-[var(--muted)] line-through decoration-1">
+                        {formatInrExact(example.walkInQuotePaise)}
+                      </dd>
                     </div>
-                    <Button size="sm" variant="secondary" asChild>
-                      <Link href={`/pools/${heroPool.slug}`}>
-                        View pool <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </Button>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="text-sm font-medium text-[var(--text)]">Pool&apos;s winning offer</dt>
+                      <dd className="price text-3xl text-[var(--text)] sm:text-4xl">
+                        {formatInrExact(example.winningBidPaise)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex items-center justify-between gap-3 rounded-[var(--r-md)] bg-[var(--accent-soft)] px-4 py-3">
+                    <span className="text-sm font-medium text-[var(--accent)]">Saved on the on-road price</span>
+                    <span className="price text-xl text-[var(--accent)]">
+                      {formatInrExact(example.savingsPaise)}
+                    </span>
                   </div>
+
+                  <figcaption className="text-xs leading-relaxed text-[var(--muted)]">
+                    {example.isReferenceSeed ? "Example from a reference pool. " : ""}
+                    Your saving depends on the car, the pool size and the offers dealers make.
+                  </figcaption>
                 </div>
-              </div>
+              </figure>
             ) : (
-              <div className="mt-5 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-4">
-                <p className="text-sm font-medium text-[var(--text)]">No active pool is open yet.</p>
-                <p className="mt-1 text-xs text-[var(--muted)]">
-                  Browse a model and start a buyer pool for your preferred car.
+              <div className="rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface-subtle)] p-8">
+                <p className="text-base font-semibold text-[var(--text)]">Results will appear here</p>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  Once our first pools deliver cars, we publish what buyers actually saved.
                 </p>
               </div>
             )}
           </div>
         </div>
+
+        <ul className="mx-auto grid max-w-[1200px] gap-6 border-t border-[var(--border)] px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
+          {TRUST_POINTS.map((point) => (
+            <li key={point.title} className="flex gap-3">
+              <point.icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-semibold text-[var(--text)]">{point.title}</p>
+                <p className="mt-0.5 text-sm text-[var(--muted)]">{point.body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      {/* 2. Interactive On-Road Budget Explorer (Above-the-Fold Discovery Hook) */}
-      <section className="mx-auto max-w-[1200px] space-y-4 px-4 py-8 sm:px-6 sm:py-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-              Start with your budget
-            </p>
-            <h2 className="text-2xl font-semibold text-[var(--text)] sm:text-3xl">
-              Cars within your on-road range
+      {/* 2. Pools open right now */}
+      <section aria-labelledby="open-pools-heading" className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-2">
+            <p className="eyebrow">Open now</p>
+            <h2 id="open-pools-heading" className="text-3xl text-[var(--text)] sm:text-4xl">
+              Pools you can join today
             </h2>
-            <p className="max-w-2xl text-sm text-[var(--muted)]">
-              Slide to your Mumbai on-road ceiling to filter models, compare trim counts, and inspect active buyer cohorts.
-            </p>
-          </div>
-          <Link
-            href="/cars"
-            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
-          >
-            Browse all {catalog.models.length} cars
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
-        <BudgetExplorer cityName={catalog.city.name} models={catalog.models} compact />
-      </section>
-
-      {/* 3. Browse by OEM Brand Showcase + Quick-View Modal */}
-      <section className="mx-auto max-w-[1200px] space-y-4 px-4 py-8 sm:px-6 sm:py-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-              Browse by OEM maker
-            </p>
-            <h2 className="text-2xl font-semibold text-[var(--text)] sm:text-3xl">
-              All {catalog.brands.length} major car brands in one marketplace
-            </h2>
-            <p className="max-w-2xl text-sm text-[var(--muted)]">
-              Click any automaker to preview every available model, starting Mumbai on-road estimate, and live cohort status.
-            </p>
+            {activePools.length > 0 ? (
+              <p className="text-[var(--muted)]">
+                <span className="font-semibold text-[var(--text)] tabular-nums">
+                  {activePools.length}
+                </span>{" "}
+                active {activePools.length === 1 ? "pool" : "pools"} ·{" "}
+                <span className="font-semibold text-[var(--text)] tabular-nums">
+                  {buyersInActivePools}
+                </span>{" "}
+                {buyersInActivePools === 1 ? "buyer" : "buyers"} in them right now. Live
+                counts, not sign-ups.
+              </p>
+            ) : null}
           </div>
           <Link
             href="/pools"
             className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
           >
-            View all open pools
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            See all pools <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
-        <BrandShowcase cityName={catalog.city.name} models={catalog.models} />
-      </section>
-
-      {/* 4. Interactive 4-Step Workflow Switcher */}
-      <section className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-        <HowItWorksInteractive />
-      </section>
-
-      {/* 5. Startup Thesis, Business Model & Governance Snapshot */}
-      <section aria-labelledby="startup-details-heading" className="mx-auto max-w-[1200px] space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-3xl space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-              About GroupDrive · India Automotive Marketplace
-            </p>
-            <h2 id="startup-details-heading" className="text-2xl font-semibold text-[var(--text)] sm:text-3xl">
-              Why we built GroupDrive, how we make money, and what stays protected
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              Solo car buyers negotiate blindly across individual dealerships while informal
-              WhatsApp groups expose phone numbers to third-party brokers. GroupDrive pools
-              verified local buyer demand for new passenger cars and collects sealed, line-by-line
-              on-road quotes from authorised OEM dealers.
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-3 text-xs font-medium">
-            <Link href="/about" className="text-[var(--accent)] hover:underline">
-              Startup story
-            </Link>
-            <span className="text-[var(--border-strong)]" aria-hidden="true">/</span>
-            <Link href="/pricing-model" className="text-[var(--accent)] hover:underline">
-              Revenue model
-            </Link>
-            <span className="text-[var(--border-strong)]" aria-hidden="true">/</span>
-            <Link href="/verification" className="text-[var(--accent)] hover:underline">
-              Verification policy
-            </Link>
-            <span className="text-[var(--border-strong)]" aria-hidden="true">/</span>
-            <Link href="/privacy" className="text-[var(--accent)] hover:underline">
-              DPDP 2023 notice
-            </Link>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              icon: Building2,
-              label: "Cars-Only Focus",
-              title: "New passenger cars exclusively",
-              body: `Built around ${catalog.models.length} verified models (${totalVariants} variants) across ${catalog.brands.length} OEM brands with Maharashtra RTO, 1+3 insurance, and 1% TCS line items.`,
-            },
-            {
-              icon: IndianRupee,
-              label: "Revenue & Money Safety",
-              title: "₹0 buyer fee · Zero escrow held",
-              body: "Buyers never pay GroupDrive or wire deposits to us. Verified dealerships pay a flat ₹3,000–₹5,000 fee per delivered vehicle after showroom invoicing.",
-            },
-            {
-              icon: Lock,
-              label: "DPDP Privacy Architecture",
-              title: "AES-256 encrypted +91 contacts",
-              body: "No public WhatsApp groups. Dealers see only cohort size and variant mix during bidding; your phone unlocks only on your explicit post-award consent.",
-            },
-            {
-              icon: FileCheck2,
-              label: "Dealership & Quote Audit",
-              title: "GSTIN + OEM verified showrooms",
-              body: "Every showroom passes 15-char GSTIN checks, attests to zero hidden charges, faces a ₹5,000 handling fee cap, and carries canary honeytoken leak detection.",
-            },
-          ].map((card) => (
-            <div
-              key={card.title}
-              className="flex flex-col justify-between rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 shadow-[var(--sh-1)]"
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                    {card.label}
-                  </span>
-                  <card.icon className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-                </div>
-                <h3 className="text-base font-semibold text-[var(--text)]">{card.title}</h3>
-                <p className="text-xs leading-relaxed text-[var(--muted)]">{card.body}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Live Platform Footprint & City Rollout Clarity */}
-        <div className="space-y-3 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 tabular-nums">
-            {[
-              { label: "Active Pilot Market", value: "Mumbai MMR" },
-              { label: "Live Catalog & Trims", value: `${catalog.models.length} models · ${totalVariants} trims` },
-              { label: "Models With Open Pools", value: `${openPoolModelsCount} open cohort${openPoolModelsCount === 1 ? "" : "s"}` },
-              { label: "Grievance & Audit SLA", value: "24h ack · 48h triage" },
-            ].map((item) => (
-              <div key={item.label} className="space-y-0.5">
-                <dt className="text-[11px] text-[var(--muted)]">{item.label}</dt>
-                <dd className="text-sm font-semibold text-[var(--text)]">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3 text-xs">
-            <span className="font-medium text-[var(--muted)]">Rollout map:</span>
-            <Badge variant="accent">Mumbai MMR · Live Pilot</Badge>
-            {["Pune", "Delhi NCR", "Ahmedabad", "Bengaluru", "Hyderabad"].map((city) => (
-              <Badge key={city} variant="neutral">
-                {city} · Planned (P3)
-              </Badge>
+        {featuredPools.length > 0 ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredPools.map((pool, index) => (
+              <PoolCard key={pool.id} pool={pool} priority={index === 0} />
             ))}
           </div>
-        </div>
+        ) : (
+          <div className="rounded-[var(--r-lg)] border border-dashed border-[var(--border-strong)] p-8 text-center">
+            <p className="font-semibold text-[var(--text)]">No pools are open right now</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Pick a car and start the first pool. Others can join from your share link.
+            </p>
+            <Button className="mt-4" asChild>
+              <Link href="/cars">Choose a car</Link>
+            </Button>
+          </div>
+        )}
       </section>
 
-      {/* 6. Landing Page Sign-In / Free Account Creation */}
+      {/* 3. Budget search */}
       <section
-        id="account-signin"
-        aria-labelledby="landing-signin-heading"
-        className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10 scroll-mt-20"
+        id="budget-explorer"
+        aria-labelledby="budget-heading"
+        className="scroll-mt-20 border-y border-[var(--border)] bg-[var(--surface-subtle)]"
       >
-        <div className="grid gap-8 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-subtle)] p-5 sm:p-8 lg:grid-cols-12 lg:items-center">
-          <div className="space-y-4 lg:col-span-6">
-            <Badge variant="accent">Private Account · Buyers &amp; Verified Dealers</Badge>
-            <h2 id="landing-signin-heading" className="text-2xl font-semibold text-[var(--text)] sm:text-3xl">
-              Sign in with +91 OTP to reserve your cohort spot or bid
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              One encrypted mobile login gives buyers anonymous entry into open city pools and
-              gives authorised dealership managers access to matching demand cohorts. Zero password
-              friction, zero spam groups.
-            </p>
+        <div className="mx-auto max-w-[1200px] space-y-8 px-4 py-16 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-2">
+              <p className="eyebrow">Start with your budget</p>
+              <h2 id="budget-heading" className="text-3xl text-[var(--text)] sm:text-4xl">
+                Cars you can afford, on-road
+              </h2>
+              <p className="max-w-[56ch] text-[var(--muted)]">
+                Set your budget to see cars by their full {catalog.city.name} on-road price, not just
+                the showroom sticker.
+              </p>
+            </div>
+            <Link
+              href="/cars"
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
+            >
+              All {catalog.models.length} cars <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+          <BudgetExplorer cityName={catalog.city.name} models={catalog.models} compact />
+        </div>
+      </section>
 
-            <ul className="space-y-2.5 border-t border-[var(--border)] pt-4 text-sm text-[var(--text)]">
-              {[
-                "Free buyer signup with consent-logged +91 OTP (no credit card or token)",
-                "Switch trims or step out of a pool cleanly anytime before dealer bidding starts",
-                "Authorised dealer managers can log in directly or apply via GSTIN + OEM letter",
-              ].map((line) => (
-                <li key={line} className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-                  <span>{line}</span>
+      {/* 4. How it works, with an itemised offer as proof */}
+      <section aria-labelledby="how-heading" className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6">
+        <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+          <div className="space-y-8">
+            <div className="space-y-2">
+              <p className="eyebrow">How it works</p>
+              <h2 id="how-heading" className="text-3xl text-[var(--text)] sm:text-4xl">
+                Three steps from wish list to keys
+              </h2>
+            </div>
+            <ol className="space-y-6">
+              {STEPS.map((step, index) => (
+                <li key={step.title} className="flex gap-4">
+                  <span
+                    className="price flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] text-sm text-[var(--text)]"
+                    aria-hidden="true"
+                  >
+                    {index + 1}
+                  </span>
+                  <div>
+                    <h3 className="text-lg text-[var(--text)]">{step.title}</h3>
+                    <p className="mt-1 text-[var(--muted)]">{step.body}</p>
+                  </div>
                 </li>
               ))}
-            </ul>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs">
-              <Link href="/dealer/apply" className="font-semibold text-[var(--accent)] hover:underline">
-                Apply as Authorised Dealer
-              </Link>
-              <Link href="/privacy" className="text-[var(--muted)] hover:text-[var(--text)] hover:underline">
-                Read DPDP Act 2023 Policy
-              </Link>
-              <Link href="/grievance" className="text-[var(--muted)] hover:text-[var(--text)] hover:underline">
-                Grievance Officer
-              </Link>
-            </div>
+            </ol>
+            <Link
+              href="/how-it-works"
+              className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
+            >
+              The full process, step by step <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
 
-          <div className="lg:col-span-6">
-            {session ? (
-              <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--sh-1)] space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant="success">Signed In</Badge>
-                  <span className="text-xs font-medium text-[var(--muted)] uppercase">
-                    {session.role} account
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold text-[var(--text)]">
-                    Welcome back, {session.publicDisplayName}
-                  </h3>
-                  <p className="text-xs leading-relaxed text-[var(--muted)]">
-                    Your encrypted session is active. Track joined pools, sealed bids, and DPDP
-                    consent controls inside your workspace.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <Button asChild>
-                    <Link href={dashboardHref}>
-                      Open My Workspace <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                  <Button variant="secondary" asChild>
-                    <Link href="/pools">Browse Open Pools</Link>
-                  </Button>
-                </div>
+          {example && exampleBreakdown ? (
+            <div className="rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-sm font-semibold text-[var(--text)]">What an offer looks like</p>
+                <p className="text-xs text-[var(--muted)]">
+                  {example.modelName} · {catalog.city.name} estimate
+                </p>
               </div>
-            ) : (
-              <OtpLoginForm
-                nextPath="/dashboard"
-                allowDevBypass={allowDevBypass}
-                className="w-full max-w-lg lg:ml-auto"
-              />
-            )}
-          </div>
+              <dl className="mt-5 divide-y divide-[var(--border)] text-sm">
+                {[
+                  { label: "Ex-showroom price", value: exampleBreakdown.exShowroomPaise },
+                  { label: `Road tax and registration (RTO, ${exampleBreakdown.rtoRatePercent}%)`, value: exampleBreakdown.rtoPaise },
+                  { label: "Insurance (1 year own damage + 3 year third party)", value: exampleBreakdown.insurancePaise },
+                  { label: "TCS (1% income tax collected, claimable)", value: exampleBreakdown.tcsPaise },
+                  { label: "FASTag", value: exampleBreakdown.fastagPaise },
+                  { label: "Handling charges", value: exampleBreakdown.handlingPaise },
+                ].map((row) => (
+                  <div key={row.label} className="flex items-baseline justify-between gap-4 py-3">
+                    <dt className="text-[var(--muted)]">{row.label}</dt>
+                    <dd className="tabular-nums font-medium text-[var(--text)]">{formatInrExact(row.value)}</dd>
+                  </div>
+                ))}
+                <div className="flex items-baseline justify-between gap-4 pt-4">
+                  <dt className="font-semibold text-[var(--text)]">On-road price</dt>
+                  <dd className="price text-2xl text-[var(--text)]">
+                    {formatInrExact(exampleBreakdown.totalOnRoadPaise)}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-4 text-xs leading-relaxed text-[var(--muted)]">
+                Every dealer offer uses these same lines and confirms there are no other mandatory
+                charges, so offers compare like for like.
+              </p>
+            </div>
+          ) : null}
         </div>
       </section>
 
-      {/* 6. Savings Benchmark & Privacy Comparison Tabs */}
-      <section className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-        <HomeProofTabs ledgerEntries={ledgerEntries} />
-      </section>
-
-      {/* 7. Authorised Dealerships CTA */}
-      <section className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-        <div className="flex flex-col gap-5 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+      {/* 5. Why GroupDrive */}
+      <section aria-labelledby="compare-heading" className="border-y border-[var(--border)] bg-[var(--surface-subtle)]">
+        <div className="mx-auto max-w-[1200px] space-y-8 px-4 py-16 sm:px-6">
           <div className="max-w-2xl space-y-2">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              For authorised dealerships
-            </p>
-            <h2 className="text-xl font-semibold text-[var(--text)] sm:text-2xl">
-              Respond to verified demand cohorts with one sealed quote
+            <p className="eyebrow">Why GroupDrive</p>
+            <h2 id="compare-heading" className="text-3xl text-[var(--text)] sm:text-4xl">
+              Group buying without the WhatsApp group
             </h2>
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              Review pre-verified city buyer pools for your authorised OEM brands and pay a flat fee only upon verified delivery.
+            <p className="text-[var(--muted)]">
+              Buyer groups on WhatsApp expose every member&apos;s number to strangers and brokers.
+              GroupDrive keeps the buying power and drops the risk.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" asChild>
-              <Link href="/for-dealers">Dealer process</Link>
-            </Button>
-            <Button asChild>
-              <Link href="/dealer/apply">Apply to join</Link>
-            </Button>
+
+          <div
+            role="region"
+            aria-label="Comparison table, scrolls sideways"
+            tabIndex={0}
+            className="overflow-x-auto rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <caption className="sr-only">Buying alone, in a WhatsApp group, or with GroupDrive</caption>
+              <thead>
+                <tr className="border-b border-[var(--border)]">
+                  <th scope="col" className="w-1/4 px-5 py-4 font-medium text-[var(--muted)]">
+                    <span className="sr-only">Compare</span>
+                  </th>
+                  <th scope="col" className="px-5 py-4 font-medium text-[var(--muted)]">Buying alone</th>
+                  <th scope="col" className="px-5 py-4 font-medium text-[var(--muted)]">WhatsApp group</th>
+                  <th scope="col" className="bg-[var(--accent-soft)] px-5 py-4 font-semibold text-[var(--accent)]">
+                    GroupDrive
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {COMPARISON_ROWS.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row" className="px-5 py-4 font-medium text-[var(--text)]">{row.label}</th>
+                    <td className="px-5 py-4 text-[var(--muted)]">
+                      <span className="inline-flex items-start gap-2">
+                        <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                        {row.alone}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-[var(--muted)]">
+                      <span className="inline-flex items-start gap-2">
+                        <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                        {row.group}
+                      </span>
+                    </td>
+                    <td className="bg-[var(--accent-soft)]/40 px-5 py-4 font-medium text-[var(--text)]">
+                      <span className="inline-flex items-start gap-2">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                        {row.us}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
-      {/* 8. FAQ & Startup Governance Links */}
-      <section className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-        <div className="grid gap-6 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] md:gap-12">
-          <div className="space-y-2.5">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-              Straight answers
-            </p>
-            <h2 className="text-2xl font-semibold text-[var(--text)] sm:text-3xl">
+      {/* 6. FAQ, dealers, other cities, close */}
+      <section aria-labelledby="faq-heading" className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6">
+        <div className="grid gap-10 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-16">
+          <div className="space-y-3">
+            <p className="eyebrow">Questions</p>
+            <h2 id="faq-heading" className="text-3xl text-[var(--text)] sm:text-4xl">
               Before you join a pool
             </h2>
-            <p className="text-xs text-[var(--muted)]">
-              Mumbai Metropolitan Region pilot · No WhatsApp groups · Grievances triaged within 48 hours.
-            </p>
             <Link
               href="/faq"
               className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--accent)] hover:underline"
@@ -564,44 +442,67 @@ export default async function HomePage() {
               Read all FAQs <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
-
           <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-            {[
-              {
-                question: "Do I buy the car from GroupDrive?",
-                answer:
-                  "No. You review dealer offers and buy directly from the authorised showroom. The invoice, registration and OEM warranty are in your name.",
-              },
-              {
-                question: "Does joining a pool commit me to buying?",
-                answer:
-                  "No. Buyer membership is free, and you can leave before the pool locks for bidding. Accepting an offer always needs your confirmation.",
-              },
-              {
-                question: "When does a dealer receive my contact details?",
-                answer:
-                  "Your details stay private while you compare offers. A dealer contact handoff happens only after you choose an offer and consent to share your details.",
-              },
-              {
-                question: "How is GroupDrive funded if buyers pay ₹0?",
-                answer:
-                  "Authorised dealerships pay a flat fixed platform fee only after confirmed vehicle delivery. We do not mark up car prices or collect booking deposits.",
-              },
-            ].map((item) => (
-              <details key={item.question} className="group py-1">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-left text-sm font-semibold text-[var(--text)] marker:content-none focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+            {FAQS.map((item) => (
+              <details key={item.question} className="group">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-left font-semibold text-[var(--text)] marker:content-none">
                   <span>{item.question}</span>
                   <ChevronDown
-                    className="h-4 w-4 shrink-0 text-[var(--muted)] transition-transform group-open:rotate-180"
+                    className="h-4 w-4 shrink-0 text-[var(--muted)] motion-safe:transition-transform group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
-                <p className="max-w-[62ch] pb-4 pr-8 text-sm leading-relaxed text-[var(--muted)]">
-                  {item.answer}
-                </p>
+                <p className="max-w-[62ch] pb-5 pr-8 text-[var(--muted)]">{item.answer}</p>
               </details>
             ))}
           </div>
+        </div>
+
+        <div className="mt-16 grid gap-5 lg:grid-cols-2">
+          <div className="flex flex-col justify-between gap-8 rounded-[var(--r-lg)] bg-[var(--accent)] p-6 text-[var(--accent-foreground)] sm:p-8">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] opacity-80">For car buyers</p>
+              <h2 className="text-2xl sm:text-3xl">See what your car really costs</h2>
+              <p className="max-w-[46ch] opacity-90">
+                Search {catalog.models.length} cars by on-road price, then join or start a pool. It
+                takes two minutes and costs nothing.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button size="lg" variant="secondary" asChild className="border-transparent">
+                <Link href="/cars">
+                  Find my car <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-col justify-between gap-8 rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface-subtle)] p-6 sm:p-8">
+            <div className="space-y-3">
+              <p className="eyebrow">For authorised dealers</p>
+              <h2 className="text-2xl text-[var(--text)] sm:text-3xl">Sell more cars with one sealed offer</h2>
+              <p className="max-w-[46ch] text-[var(--muted)]">
+                See real, verified demand for your brands in your city. Pay a fixed fee only when a
+                car is delivered.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="lg" asChild>
+                <Link href="/dealer/apply">Apply as a dealer</Link>
+              </Button>
+              <Button size="lg" variant="ghost" asChild>
+                <Link href="/for-dealers">
+                  How it works <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-16">
+          <CityCoverageSection
+            totalModelsCount={catalog.models.length}
+            totalBrandsCount={catalog.brands.length}
+          />
         </div>
       </section>
     </div>

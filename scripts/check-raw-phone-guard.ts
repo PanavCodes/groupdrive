@@ -17,6 +17,8 @@ const FORBIDDEN_PATTERNS = [
   /\bdecryptPhoneCiphertext\s*\(/,
   /\busers\.phone\b(?!Encrypted|Hmac)/,
   /\.select\([^)]*\bphone\b\s*:/,
+  /\bpasswordHash\b/,
+  /\bauthCredentials\b/,
 ];
 
 function walkFiles(dir: string): string[] {
@@ -39,10 +41,15 @@ function main(): void {
   for (const scanDir of SCAN_DIRS) {
     for (const file of walkFiles(scanDir)) {
       if (ALLOWED_PATH_FRAGMENTS.some((frag) => file.includes(frag))) continue;
+      const isSchemaFile = file.endsWith(`${path.sep}lib${path.sep}db${path.sep}schema.ts`);
       const content = fs.readFileSync(file, "utf8");
       for (const pattern of FORBIDDEN_PATTERNS) {
         if (pattern.test(content)) {
-          violations.push(`${path.relative(ROOT, file)} matched forbidden raw phone pattern ${pattern.source}`);
+          const isCredential =
+            pattern.source.includes("passwordHash") || pattern.source.includes("authCredentials");
+          if (isSchemaFile && isCredential) continue;
+          const kind = isCredential ? "protected credential pattern" : "forbidden raw phone pattern";
+          violations.push(`${path.relative(ROOT, file)} matched ${kind} ${pattern.source}`);
         }
       }
     }

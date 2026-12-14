@@ -9,6 +9,25 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { LAUNCH_MARKET_LABEL, LAUNCH_MARKET_CITY_SLUG } from "@/lib/market";
 import { useToast } from "@/components/ui/toast";
+import { EmailPasswordAuthPanel } from "./EmailPasswordAuthPanel";
+import { GoogleAuthButton } from "./GoogleAuthButton";
+
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  account_exists_link:
+    "An account already exists with that email. Sign in with your mobile OTP or password first, then connect Google from your Dashboard after re-authentication.",
+  role_requires_otp:
+    "Dealer and ops admin accounts authenticate strictly with +91 Mobile OTP and TOTP.",
+  unverified_google_email:
+    "Verify your email address on Google before signing in to GroupDrive.",
+  google_cancelled: "Google sign-in was cancelled. You can choose any sign-in method below.",
+  google_state_invalid: "Google sign-in session expired or mismatched. Please retry.",
+  google_token_invalid: "Could not validate Google ID token claims. Please try again.",
+  google_not_configured: "Google Sign-In is disabled until OAuth keys are added to .env.local.",
+  google_exchange_failed: "Google authorization exchange failed. Please retry.",
+  google_failed: "Unable to complete Google sign-in right now. Try OTP or email login.",
+  account_deleted: "This account has been deactivated under a deletion request.",
+  sign_in_required: "Please sign in first to link another login method.",
+};
 
 const SANDBOX_ACCOUNTS = [
   { label: "Buyer (Aarav · Mumbai)", phone: "+919820001001" },
@@ -19,15 +38,28 @@ const SANDBOX_ACCOUNTS = [
 export function OtpLoginForm({
   nextPath = "/dashboard",
   allowDevBypass = false,
+  googleOAuthEnabled = false,
+  initialVerifyToken,
+  initialResetToken,
+  initialError,
+  initialMode,
   className,
 }: {
   nextPath?: string;
   allowDevBypass?: boolean;
+  googleOAuthEnabled?: boolean;
+  initialVerifyToken?: string;
+  initialResetToken?: string;
+  initialError?: string;
+  initialMode?: "otp" | "email";
   className?: string;
 }) {
   const router = useRouter();
   const { pushToast } = useToast();
 
+  const [authMethod, setAuthMethod] = React.useState<"otp" | "email">(
+    initialVerifyToken || initialResetToken || initialMode === "email" ? "email" : "otp"
+  );
   const [step, setStep] = React.useState<"phone" | "verify">("phone");
   const [phoneInput, setPhoneInput] = React.useState("");
   const [dpdpConsent, setDpdpConsent] = React.useState(false);
@@ -139,6 +171,56 @@ export function OtpLoginForm({
       </CardHeader>
 
       <CardContent className="space-y-5">
+        {initialError && OAUTH_ERROR_MESSAGES[initialError] ? (
+          <div
+            role="alert"
+            className="rounded-[var(--r-sm)] border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-xs font-medium text-[var(--danger)]"
+          >
+            {OAUTH_ERROR_MESSAGES[initialError]}
+          </div>
+        ) : null}
+
+        <div
+          role="tablist"
+          aria-label="Sign in method"
+          className="grid grid-cols-2 gap-1 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] p-1 text-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authMethod === "otp"}
+            onClick={() => setAuthMethod("otp")}
+            className={`min-h-[38px] rounded-[calc(var(--r-sm)-2px)] px-3 font-medium transition-colors ${
+              authMethod === "otp"
+                ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            +91 Mobile OTP
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authMethod === "email"}
+            onClick={() => setAuthMethod("email")}
+            className={`min-h-[38px] rounded-[calc(var(--r-sm)-2px)] px-3 font-medium transition-colors ${
+              authMethod === "email"
+                ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            Email / Password
+          </button>
+        </div>
+
+        {authMethod === "email" ? (
+          <EmailPasswordAuthPanel
+            nextPath={nextPath}
+            initialVerifyToken={initialVerifyToken}
+            initialResetToken={initialResetToken}
+          />
+        ) : (
+          <>
         {allowDevBypass ? (
           <div className="rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 space-y-2">
             <p className="text-xs font-semibold text-[var(--text)]">
@@ -285,6 +367,18 @@ export function OtpLoginForm({
             </div>
           </form>
         )}
+          </>
+        )}
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-grow border-t border-[var(--border)]" />
+          <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-[var(--muted)]">
+            Or instant buyer sign-in
+          </span>
+          <div className="flex-grow border-t border-[var(--border)]" />
+        </div>
+
+        <GoogleAuthButton enabled={googleOAuthEnabled} nextPath={nextPath} />
       </CardContent>
     </Card>
   );

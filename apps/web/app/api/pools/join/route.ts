@@ -19,6 +19,15 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  if (!session.hasVerifiedPhone) {
+    return NextResponse.json(
+      {
+        error: "Verify your +91 mobile number via OTP before joining a buying pool.",
+        code: "PHONE_VERIFICATION_REQUIRED",
+      },
+      { status: 403 }
+    );
+  }
 
   const rawBody = await parseJsonBody<unknown>(req);
   const parsed = joinPoolSchema.safeParse(rawBody);

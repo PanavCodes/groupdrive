@@ -5,17 +5,28 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BuyerDashboardControls } from "@/components/domain/BuyerDashboardControls";
+import { DashboardSecurityCard } from "@/components/domain/DashboardSecurityCard";
+import { isGoogleOAuthConfigured } from "@/lib/auth/google";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { getBuyerDashboardData } from "@/lib/queries/pools";
+import { getEnv } from "@/lib/validators/env";
 
 export const dynamic = "force-dynamic";
 
-export default async function BuyerDashboardPage() {
+export default async function BuyerDashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ error?: string; linked?: string }>;
+}) {
   const session = await getVerifiedSession();
   if (!session) {
     redirect("/login?next=/dashboard");
   }
 
+  const sp = await (searchParams ?? Promise.resolve({} as { error?: string; linked?: string }));
+  const env = getEnv();
+  const allowDevBypass = env.ALLOW_DEV_OTP_BYPASS && env.NODE_ENV !== "production";
+  const googleOAuthEnabled = isGoogleOAuthConfigured();
   const data = await getBuyerDashboardData(session.userId);
 
   return (
@@ -41,6 +52,36 @@ export default async function BuyerDashboardPage() {
           </Button>
         </div>
       </div>
+
+      {sp.linked === "google" ? (
+        <div
+          role="status"
+          className="rounded-[var(--r-md)] border border-[var(--accent)] bg-[var(--accent-soft)] p-3.5 text-xs font-medium text-[var(--accent)]"
+        >
+          Google account verified and connected to your GroupDrive profile.
+        </div>
+      ) : null}
+
+      {sp.error ? (
+        <div
+          role="alert"
+          className="rounded-[var(--r-md)] border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3.5 text-xs font-medium text-[var(--danger)]"
+        >
+          {sp.error === "reauth_required"
+            ? "Fresh password or +91 OTP re-authentication is required before linking Google."
+            : sp.error === "identity_conflict"
+              ? "That Google identity is already linked to a different GroupDrive account."
+              : "Could not finish linking your sign-in method. Please try again."}
+        </div>
+      ) : null}
+
+      {session.role === "buyer" && !data.securitySummary.hasVerifiedPhone ? (
+        <DashboardSecurityCard
+          summary={data.securitySummary}
+          googleOAuthEnabled={googleOAuthEnabled}
+          allowDevBypass={allowDevBypass}
+        />
+      ) : null}
 
       <section aria-labelledby="my-pools-heading" className="space-y-4">
         <h2 id="my-pools-heading" className="text-xl font-semibold text-[var(--text)]">
@@ -91,6 +132,14 @@ export default async function BuyerDashboardPage() {
       </section>
 
       <BuyerDashboardControls initialPrefs={data.preferences} />
+
+      {session.role === "buyer" && data.securitySummary.hasVerifiedPhone ? (
+        <DashboardSecurityCard
+          summary={data.securitySummary}
+          googleOAuthEnabled={googleOAuthEnabled}
+          allowDevBypass={allowDevBypass}
+        />
+      ) : null}
 
       <section aria-labelledby="consent-ledger-heading" className="space-y-3">
         <h2 id="consent-ledger-heading" className="text-lg font-semibold text-[var(--text)]">

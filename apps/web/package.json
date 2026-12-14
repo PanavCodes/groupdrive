@@ -15,7 +15,8 @@
     "e2e": "playwright test -c ../../playwright.config.ts",
     "db:migrate": "tsx ../../db/migrate.ts",
     "db:seed": "tsx ../../db/seed.ts",
-    "db:seed:catalog": "tsx ../../db/seed-catalog-additions.ts"
+    "db:seed:catalog": "tsx ../../db/seed-catalog-additions.ts",
+    "demo:snapshot": "tsx ../../db/build-demo-snapshot.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -28,9 +29,11 @@
     "@radix-ui/react-slot": "^1.5.3",
     "@radix-ui/react-tabs": "^1.2.4",
     "@tanstack/react-query": "^5.108.7",
+    "arctic": "^3.7.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "jose": "^6.3.1",
     "lucide-react": "^1.91.0",
     "next": "^16.5.1",
     "postgres": "^4.3.0",

@@ -36,8 +36,8 @@ Score = lowest all-in on-road price (weight 70) + delivery SLA (15) + dealer rat
 ## 4. Buyer journey
 1. Landing -> "Find your car" (budget slider or model search).
 2. Pick model/variants/city -> see matching open pools, or start one.
-3. Phone OTP signup (name, city, email optional). Buyer identity hidden from dealers.
-4. Join pool; optional WhatsApp share to invite friends (referral tracking).
+3. Account login/signup via Phone OTP, Email/Phone + Password, or Google OAuth (name, city; `+91` phone OTP verification required before joining a pool or confirming an award). Buyer identity hidden from dealers.
+4. Join pool; optional share link to invite friends (referral tracking).
 5. Dashboard: pool progress, countdown, timeline.
 6. Bids revealed at `awarded`; compare side by side; accept.
 7. Dealer contact unlocks; book; upload invoice on delivery; rate dealer.

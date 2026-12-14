@@ -1,6 +1,5 @@
-import { Badge } from "@/components/ui/badge";
 import { BudgetExplorer } from "@/components/domain/BudgetExplorer";
-import { LAUNCH_MARKET_COVERAGE, LAUNCH_MARKET_LABEL } from "@/lib/market";
+import { LAUNCH_MARKET_COVERAGE } from "@/lib/market";
 import { getCatalogForLaunchMarket } from "@/lib/queries/catalog";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +13,8 @@ export default async function CarsPage({
     body?: string;
     fuel?: string;
     sort?: string;
+    pools?: string;
+    q?: string;
   }>;
 }) {
   const [catalog, sp] = await Promise.all([getCatalogForLaunchMarket(), searchParams]);
@@ -26,42 +27,27 @@ export default async function CarsPage({
     sp.body && ["all", "suv", "sedan", "hatchback", "mpv"].includes(sp.body.toLowerCase())
       ? sp.body.toLowerCase()
       : "all";
-  const initialFuel =
-    sp.fuel && ["all", "petrol", "diesel", "cng", "hybrid", "ev"].includes(sp.fuel.toLowerCase())
-      ? sp.fuel.toLowerCase()
-      : "all";
+  const initialFuel = sp.fuel ?? "all";
   const initialSort =
-    sp.sort === "price-asc" || sp.sort === "price-desc" || sp.sort === "trims"
+    sp.sort === "price-asc" ||
+    sp.sort === "price-desc" ||
+    sp.sort === "trims" ||
+    sp.sort === "buyers"
       ? sp.sort
       : "pools";
+  const initialOpenPoolsOnly = sp.pools === "1";
+  const initialQuery = typeof sp.q === "string" ? sp.q.slice(0, 60) : "";
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-      <header className="flex flex-col gap-4 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-3xl space-y-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Badge variant="accent">{LAUNCH_MARKET_LABEL}</Badge>
-            <span className="text-xs text-[var(--muted)]">{catalog.models.length} car models</span>
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)] sm:text-4xl">
-            Explore Cars by Estimated On-Road Budget
-          </h1>
-          <p className="text-sm text-[var(--muted)]">{LAUNCH_MARKET_COVERAGE}</p>
-          <p className="max-w-2xl text-sm leading-relaxed text-[var(--muted)]">
-            Compare estimated Maharashtra on-road prices, variants and open buyer pools. Dealer
-            offers are reviewed separately once bidding closes.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-5 text-sm">
-          <p>
-            <span className="font-semibold tabular-nums text-[var(--text)]">{catalog.models.length}</span>{" "}
-            <span className="text-[var(--muted)]">models</span>
-          </p>
-          <p>
-            <span className="font-semibold tabular-nums text-[var(--text)]">{catalog.brands.length}</span>{" "}
-            <span className="text-[var(--muted)]">brands</span>
-          </p>
-        </div>
+    <div className="mx-auto max-w-[1200px] space-y-8 px-4 py-12 sm:px-6">
+      <header className="space-y-2">
+        <p className="eyebrow">{LAUNCH_MARKET_COVERAGE}</p>
+        <h1 className="text-4xl text-[var(--text)] sm:text-5xl">Find your car</h1>
+        <p className="max-w-[60ch] text-[var(--muted)]">
+          {catalog.models.length} cars from {catalog.brands.length} brands, priced on-road in{" "}
+          {catalog.city.name}: tax, registration and insurance included. Join a pool for any of them, or
+          start one.
+        </p>
       </header>
 
       <BudgetExplorer
@@ -72,6 +58,8 @@ export default async function CarsPage({
         initialBody={initialBody}
         initialFuel={initialFuel}
         initialSort={initialSort}
+        initialOpenPoolsOnly={initialOpenPoolsOnly}
+        initialQuery={initialQuery}
       />
     </div>
   );

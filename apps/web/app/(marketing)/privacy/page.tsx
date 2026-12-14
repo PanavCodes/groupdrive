@@ -11,13 +11,13 @@ export default function PrivacyPage() {
         {
           heading: "Data minimisation",
           paragraphs: [
-            "For buyers in MVP we collect only full name (displayed publicly as first name + initial), +91 mobile number (AES-256-GCM encrypted with HMAC lookup key), city, and optional email. No Aadhaar/PAN documents are collected from buyers in MVP.",
+            "For buyers in MVP we collect only full name (displayed publicly as first name + initial), launch city, and sign-in credentials you choose: +91 mobile number (AES-256-GCM encrypted with HMAC lookup key), email address (case-insensitive normalized), optional password hash (salted scrypt credentials isolated from profile exports), and Google OAuth subject identifier when linking a Google account. Joining or confirming a car pool always requires one OTP-verified +91 number; no Aadhaar/PAN documents are collected from buyers in MVP.",
           ],
         },
         {
           heading: "Purpose limitation & granular consent",
           paragraphs: [
-            "Every consent grant (OTP signup, masked call bridge, or direct dealership callback) is logged immutably in our consents ledger with timestamp, purpose, and policy version.",
+            "Every consent grant (account signup, email verification, +91 phone linking, masked call bridge, or direct dealership callback) is logged immutably in our consents ledger with timestamp, purpose, and policy version. Passwords are checked against breached-password prefixes (k-anonymity only, never sending raw passwords), and resetting a password revokes active sessions automatically.",
           ],
         },
         {

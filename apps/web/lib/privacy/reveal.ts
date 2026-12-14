@@ -24,7 +24,12 @@ export class RevealAuthorizationError extends Error {
 
 export interface GrantConsentInput {
   userId: string;
-  purpose: "dpdp_signup" | "dealer_contact_share" | "masked_call_bridge" | "whatsapp_updates";
+  purpose:
+    | "dpdp_signup"
+    | "phone_link_otp"
+    | "dealer_contact_share"
+    | "masked_call_bridge"
+    | "whatsapp_updates";
   targetDealerId?: string | null;
   policyVersion?: string;
   granted: boolean;
@@ -215,7 +220,7 @@ export async function revealBuyerContactForDealer(
       .limit(1);
 
     const buyer = buyerRows[0];
-    if (!buyer || buyer.deletedAt) {
+    if (!buyer || buyer.deletedAt || !buyer.phoneEncrypted) {
       throw new RevealAuthorizationError("BUYER_NOT_FOUND", "Buyer profile unavailable");
     }
 

@@ -83,6 +83,56 @@ export async function getAdminConsoleData(session: SessionPayload) {
       .orderBy(desc(schema.auditLog.id))
       .limit(35);
 
-    return { dealers, pools, weights, honeytokens, auditEntries };
+    const inquiries = await tx
+      .select({
+        id: schema.contactInquiries.id,
+        referenceCode: schema.contactInquiries.referenceCode,
+        name: schema.contactInquiries.name,
+        email: schema.contactInquiries.email,
+        phoneMasked: schema.contactInquiries.phoneMasked,
+        topic: schema.contactInquiries.topic,
+        citySlug: schema.contactInquiries.citySlug,
+        message: schema.contactInquiries.message,
+        status: schema.contactInquiries.status,
+        adminNotes: schema.contactInquiries.adminNotes,
+        createdAt: schema.contactInquiries.createdAt,
+      })
+      .from(schema.contactInquiries)
+      .orderBy(desc(schema.contactInquiries.createdAt))
+      .limit(50);
+
+    const waitlistSummary = await tx
+      .select({
+        citySlug: schema.cityWaitlist.citySlug,
+        cityName: schema.cityWaitlist.cityName,
+        totalSignups: sql<number>`count(*)::int`,
+      })
+      .from(schema.cityWaitlist)
+      .groupBy(schema.cityWaitlist.citySlug, schema.cityWaitlist.cityName)
+      .orderBy(desc(sql`count(*)::int`));
+
+    const waitlistEntries = await tx
+      .select({
+        id: schema.cityWaitlist.id,
+        cityName: schema.cityWaitlist.cityName,
+        contactChannel: schema.cityWaitlist.contactChannel,
+        contactMasked: schema.cityWaitlist.contactMasked,
+        preferredModel: schema.cityWaitlist.preferredModel,
+        createdAt: schema.cityWaitlist.createdAt,
+      })
+      .from(schema.cityWaitlist)
+      .orderBy(desc(schema.cityWaitlist.createdAt))
+      .limit(40);
+
+    return {
+      dealers,
+      pools,
+      weights,
+      honeytokens,
+      auditEntries,
+      inquiries,
+      waitlistSummary,
+      waitlistEntries,
+    };
   });
 }

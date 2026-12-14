@@ -1,19 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  /* Neutrals (warm paper — Stripe / Zerodha inspired) */
-  --bg: #FAFAF7;
+  /* Neutrals: clean white, ink-black type (price-tag fintech) */
+  --bg: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-subtle: #F3F2EC;
-  --border: #E6E4DE;
-  --border-strong: #CFCCC4;
-  --muted: #6B6A64;
-  --text: #14130F;
+  --surface-subtle: #F5F5F3;
+  --border: #E6E6E3;
+  --border-strong: #CACAC5;
+  --muted: #5B5B57;
+  --text: #0B0B0A;
 
   /* Single trust/savings accent */
   --accent: #0F6B4F;
-  --accent-hover: #0B5640;
-  --accent-soft: #E6F2ED;
+  --accent-hover: #0A543D;
+  --accent-soft: #E7F2EC;
   --accent-foreground: #FFFFFF;
 
   /* Semantic */
@@ -26,24 +26,24 @@
   --info: #1D4ED8;
   --info-soft: #EFF6FF;
 
-  /* Radius */
+  /* Radius: crisp, not bubbly */
   --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 14px;
+  --r-md: 8px;
+  --r-lg: 12px;
 
-  /* Shadow */
-  --sh-1: 0 1px 2px rgba(20, 19, 15, 0.06);
-  --sh-2: 0 4px 12px rgba(20, 19, 15, 0.08);
+  /* Shadow: borders do the work, shadows only lift overlays */
+  --sh-1: 0 1px 2px rgba(11, 11, 10, 0.04);
+  --sh-2: 0 8px 24px rgba(11, 11, 10, 0.08);
 }
 
 [data-theme="dark"] {
-  --bg: #0D0F0D;
-  --surface: #151815;
-  --surface-subtle: #1D211D;
-  --border: #2B312B;
-  --border-strong: #424B42;
-  --muted: #A5ABA1;
-  --text: #F4F5F0;
+  --bg: #0B0B0A;
+  --surface: #131312;
+  --surface-subtle: #1B1B19;
+  --border: #2A2A27;
+  --border-strong: #42423D;
+  --muted: #A6A69F;
+  --text: #F5F5F2;
 
   --accent: #36C08E;
   --accent-hover: #4CD1A0;
@@ -89,7 +89,7 @@
   --radius-lg: var(--r-lg);
 
   --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-instrument-sans), "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), "Inter Tight", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -109,8 +109,14 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    font-weight: 600;
     line-height: 1.15;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   *:focus-visible {
@@ -121,6 +127,23 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Prices are the hero: display face, tight tracking, tabular figures */
+.price {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+/* Small uppercase section label */
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 html.theme-switching *,

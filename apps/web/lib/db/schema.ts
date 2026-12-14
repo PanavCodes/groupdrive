@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -52,13 +53,14 @@ export const cities = pgTable("cities", {
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
-  phoneEncrypted: text("phone_encrypted").notNull(),
-  phoneHmac: text("phone_hmac").notNull().unique(),
+  phoneEncrypted: text("phone_encrypted"),
+  phoneHmac: text("phone_hmac").unique(),
   publicHandle: text("public_handle").notNull(),
   role: userRoleEnum("role").notNull().default("buyer"),
   fullName: text("full_name").notNull(),
   publicDisplayName: text("public_display_name").notNull(),
   email: text("email"),
+  emailVerified: boolean("email_verified").notNull().default(false),
   cityId: uuid("city_id").references(() => cities.id),
   consentAt: timestamp("consent_at", { withTimezone: true }).notNull(),
   totpEnabled: boolean("totp_enabled").notNull().default(false),
@@ -513,3 +515,112 @@ export const deletionRequests = pgTable(
     check("chk_deletion_request_type", sql`${table.requestType} in ('export','delete')`),
   ]
 );
+
+export const contactInquiries = pgTable(
+  "contact_inquiries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    referenceCode: text("reference_code").notNull().unique(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phoneEncrypted: text("phone_encrypted"),
+    phoneHmac: text("phone_hmac"),
+    phoneMasked: text("phone_masked"),
+    topic: text("topic").notNull(),
+    citySlug: text("city_slug").notNull().default("mumbai"),
+    message: text("message").notNull(),
+    status: text("status").notNull().default("open"),
+    adminNotes: text("admin_notes"),
+    ipHash: text("ip_hash").notNull(),
+    consentAt: timestamp("consent_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "chk_contact_inquiry_topic",
+      sql`${table.topic} in ('buyer_support','dealer_partnership','pool_question','grievance','press')`
+    ),
+    check(
+      "chk_contact_inquiry_status",
+      sql`${table.status} in ('open','in_review','resolved','spam')`
+    ),
+  ]
+);
+
+export const cityWaitlist = pgTable(
+  "city_waitlist",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    citySlug: text("city_slug").notNull(),
+    cityName: text("city_name").notNull(),
+    contactChannel: text("contact_channel").notNull(),
+    email: text("email"),
+    phoneEncrypted: text("phone_encrypted"),
+    contactHash: text("contact_hash").notNull(),
+    contactMasked: text("contact_masked").notNull(),
+    preferredModel: text("preferred_model"),
+    ipHash: text("ip_hash").notNull(),
+    consentAt: timestamp("consent_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("chk_city_waitlist_channel", sql`${table.contactChannel} in ('email','phone')`),
+    uniqueIndex("uq_city_waitlist_city_contact").on(table.citySlug, table.contactHash),
+  ]
+);
+
+export const authIdentities = pgTable(
+  "auth_identities",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    subject: text("subject").notNull(),
+    email: text("email"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("chk_auth_identities_provider", sql`${table.provider} in ('google','email_password')`),
+    unique("uq_auth_identities_provider_subject").on(table.provider, table.subject),
+  ]
+);
+
+export const authCredentials = pgTable("auth_credentials", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  passwordHash: text("password_hash").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authTokens = pgTable(
+  "auth_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    ipHash: text("ip_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("chk_auth_tokens_purpose", sql`${table.purpose} in ('email_verify','password_reset')`),
+  ]
+);
+
+export const authAttempts = pgTable("auth_attempts", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  identifierHash: text("identifier_hash").notNull(),
+  ipHash: text("ip_hash").notNull(),
+  action: text("action").notNull(),
+  success: boolean("success").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

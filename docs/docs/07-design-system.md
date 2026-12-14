@@ -1,6 +1,6 @@
 # 07 — Design System & Anti-Vibe-Code Rules
 
-Target feel: calm, credible, fintech-grade. Closer to Stripe/Zerodha/Carwow than to a generated landing page.
+Target feel: **price-tag fintech**. Clean white, ink-black type, prices set large in tabular figures, one deep-green accent. Calm and credible, closer to Stripe/Zerodha/Carwow than to a generated landing page. (Direction chosen 2026-12-14 for the GroupDrive redesign.)
 
 ## Principles
 1. Clarity over decoration. Every element earns its place.
@@ -14,21 +14,24 @@ Purple-to-blue gradients; glassmorphism/blur cards; neon glows; emoji as icons; 
 ## Tokens
 ```css
 :root{
-  /* neutral */
-  --bg:#FAFAF7; --surface:#FFFFFF; --border:#E6E4DE; --muted:#6B6A64; --text:#14130F;
+  /* neutral: white page, ink type */
+  --bg:#FFFFFF; --surface:#FFFFFF; --surface-subtle:#F5F5F3; --border:#E6E6E3; --border-strong:#CACAC5;
+  --muted:#5B5B57; --text:#0B0B0A;
   /* accent: deep green = savings/trust, single accent */
-  --accent:#0F6B4F; --accent-hover:#0B5640; --accent-soft:#E6F2ED;
+  --accent:#0F6B4F; --accent-hover:#0A543D; --accent-soft:#E7F2EC;
   /* semantic */
   --success:#1E7B4F; --warn:#B45309; --danger:#B42318; --info:#1D4ED8;
-  /* radius */ --r-sm:6px; --r-md:10px; --r-lg:14px;
-  /* shadow */ --sh-1:0 1px 2px rgba(20,19,15,.06);
+  /* radius: crisp */ --r-sm:6px; --r-md:8px; --r-lg:12px;
+  /* shadow: borders do the work; shadows only for overlays and hover lift */
+  --sh-1:0 1px 2px rgba(11,11,10,.04); --sh-2:0 8px 24px rgba(11,11,10,.08);
 }
-[data-theme=dark]{ --bg:#0E0E0C; --surface:#161614; --border:#2A2A26; --muted:#9A998F; --text:#F3F2EC; --accent:#3FB68B; --accent-soft:#12261F; }
+[data-theme=dark]{ --bg:#0B0B0A; --surface:#131312; --surface-subtle:#1B1B19; --border:#2A2A27; --muted:#A6A69F; --text:#F5F5F2; --accent:#36C08E; --accent-soft:#122920; }
 ```
+Utilities: `.price` (display face, tabular figures, tight tracking) for every rupee figure that matters; `.eyebrow` (12px uppercase muted label) for section labels.
 Verify contrast >= 4.5:1 (text) and 3:1 (UI) before shipping tokens.
 
 ## Type
-- Display/headings: **Instrument Sans** or **Inter Tight** (600). Body: **Inter** (400/500). Numbers: `font-variant-numeric: tabular-nums`. Optionally one serif accent for editorial pages (e.g., Fraunces) — max one usage pattern.
+- Display/headings: **Inter Tight** (600). Body: **Inter** (400/500). Numbers: `font-variant-numeric: tabular-nums`. Optionally one serif accent for editorial pages (e.g., Fraunces) — max one usage pattern.
 - Scale (px): 12, 14, 16, 18, 20, 24, 32, 44. Line-height 1.5 body, 1.15 display.
 
 ## Layout
@@ -46,6 +49,13 @@ Domain: `PoolCard`, `PoolProgress` (min/target markers), `Countdown`, `PriceBrea
 4. Bid compare: table, itemised, sticky accept bar.
 5. Dealer portal: demand list, bid form with live on-road calculator.
 6. Admin: dense tables, filters, audit trail.
+
+## Page rules (redesign)
+- One job per page, stated in the first screen, with one primary button.
+- Home has at most 6 sections: hero with a real price example, open pools, budget search, how it works, why us (comparison), FAQ + close.
+- Say each promise once per page (privacy, ₹0 fee). Detail lives on its own page.
+- Mobile: primary action always reachable (sticky bar on pool pages); filters in a sheet, never above results.
+- Buyer-facing copy uses plain words: "pool" not "cohort", "your number stays private" not "AES-256", "offer" alongside "bid".
 
 ## Content rules
 Plain English, rupees as `₹12.4 lakh` with exact figure on hover/expand. Explain jargon (TCS, RTO) inline. No exclamation marks. Never promise a specific discount; show ranges and past verified results.

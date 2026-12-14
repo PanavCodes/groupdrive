@@ -9,7 +9,10 @@ import { rankBids } from "@/lib/domain/ranking";
 import type { BidLineItemKind } from "@/lib/domain/bid-validation";
 import { sendNotification } from "@/lib/notify";
 import { ensureDealerHoneytoken, triggerHoneytokenAlert } from "@/lib/privacy/honeytoken";
-import { adminRankingWeightsSchema } from "@/lib/validators/forms";
+import {
+  CONTACT_INQUIRY_STATUSES,
+  adminRankingWeightsSchema,
+} from "@/lib/validators/forms";
 import { LAUNCH_MARKET_CITY_SLUG } from "@/lib/market";
 
 const adminActionSchema = z.discriminatedUnion("action", [
@@ -33,6 +36,12 @@ const adminActionSchema = z.discriminatedUnion("action", [
     action: z.literal("trigger_honeytoken"),
     virtualNumber: z.string().min(8),
     notes: z.string().trim().min(3).max(240),
+  }),
+  z.object({
+    action: z.literal("triage_inquiry"),
+    inquiryId: z.string().uuid(),
+    status: z.enum(CONTACT_INQUIRY_STATUSES),
+    adminNotes: z.string().trim().max(300).optional(),
   }),
 ]);
 
@@ -116,6 +125,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Honeytoken number not found" }, { status: 404 });
     }
     return NextResponse.json({ ok: true, dealerId: res.dealerId });
+  }
+
+  if (payload.action === "triage_inquiry") {
+    const updatedRows = await withRlsContext(db, { role: "admin", userId: session.userId }, async (tx) => {
+      const rows = await tx
+        .update(schema.contactInquiries)
+        .set({
+          status: payload.status,
+          adminNotes: payload.adminNotes ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.contactInquiries.id, payload.inquiryId))
+        .returning({ id: schema.contactInquiries.id, referenceCode: schema.contactInquiries.referenceCode });
+
+      if (rows[0]) {
+        await tx.insert(schema.auditLog).values({
+          actorId: session.userId,
+          action: `inquiry_status_${payload.status}`,
+          entity: "contact_inquiry",
+          entityId: rows[0].id,
+          diff: { referenceCode: rows[0].referenceCode, status: payload.status },
+        });
+      }
+      return rows;
+    });
+    if (updatedRows.length === 0) {
+      return NextResponse.json({ error: "Inquiry not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
   }
 
   // transition_pool

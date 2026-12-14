@@ -16,6 +16,15 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  if (!session.hasVerifiedPhone) {
+    return NextResponse.json(
+      {
+        error: "Verify your +91 mobile number via OTP before submitting a dealership application.",
+        code: "PHONE_VERIFICATION_REQUIRED",
+      },
+      { status: 403 }
+    );
+  }
   if (session.role === "admin") {
     return NextResponse.json(
       { error: "Ops admin accounts cannot apply as dealerships." },

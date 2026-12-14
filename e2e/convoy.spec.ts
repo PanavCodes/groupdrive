@@ -8,22 +8,36 @@ const REPO_ROOT = fs.existsSync(path.resolve(process.cwd(), "pnpm-workspace.yaml
   : path.resolve(process.cwd(), "..", "..");
 const QA_SCREENSHOT_DIR = path.resolve(REPO_ROOT, "references", "captures", "qa");
 
+const AFTER_SCREENSHOT_DIR = path.resolve(
+  REPO_ROOT,
+  "references",
+  "captures",
+  "groupify-adoption",
+  "after"
+);
+
 test.describe("GroupDrive Platform — Design, Accessibility, Buyer, Dealer, Admin & Security E2E", () => {
   test.beforeAll(() => {
     fs.mkdirSync(QA_SCREENSHOT_DIR, { recursive: true });
+    fs.mkdirSync(AFTER_SCREENSHOT_DIR, { recursive: true });
   });
 
-  test("public pages pass axe-core WCAG AA, responsive width check, and visual capture", async ({
+  test("public pages pass axe-core WCAG AA, responsive width check, and light visual capture", async ({
     page,
   }, testInfo) => {
+    test.setTimeout(90_000);
     const routes = [
       { path: "/", name: "home" },
       { path: "/cars", name: "cars" },
       { path: "/cars/tata-nexon", name: "car-detail" },
       { path: "/pools", name: "pools" },
       { path: "/pools/mumbai-tata-nexon-dec", name: "pool-detail" },
-      { path: "/styleguide", name: "styleguide" },
+      { path: "/how-it-works", name: "how-it-works" },
       { path: "/about", name: "about" },
+      { path: "/contact", name: "contact" },
+      { path: "/login", name: "login" },
+      { path: "/nonexistent-route-check", name: "404" },
+      { path: "/styleguide", name: "styleguide" },
       { path: "/faq", name: "faq" },
       { path: "/trust", name: "trust" },
     ];
@@ -52,17 +66,54 @@ test.describe("GroupDrive Platform — Design, Accessibility, Buyer, Dealer, Adm
         path: path.join(QA_SCREENSHOT_DIR, `${testInfo.project.name}-${r.name}.png`),
         fullPage: false,
       });
-    }
 
-    // Verify dark theme tokens work cleanly on home & styleguide on desktop-1280
-    if (testInfo.project.name === "desktop-1280") {
-      await page.goto("/", { waitUntil: "networkidle" });
-      await page.getByRole("button", { name: /Switch to dark theme/i }).click();
+      if (testInfo.project.name === "desktop-1280" || testInfo.project.name === "mobile-360") {
+        await page.screenshot({
+          path: path.join(AFTER_SCREENSHOT_DIR, `${testInfo.project.name}-${r.name}-light.png`),
+          fullPage: false,
+        });
+      }
+    }
+  });
+
+  test("dark mode parity passes axe-core WCAG AA and visual capture at 1280px and 360px", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "tablet-768", "Dark mode captured on 1280 and 360");
+    test.setTimeout(90_000);
+
+    for (const r of [
+      { path: "/", name: "home" },
+      { path: "/cars", name: "cars" },
+      { path: "/cars/tata-nexon", name: "car-detail" },
+      { path: "/how-it-works", name: "how-it-works" },
+      { path: "/about", name: "about" },
+      { path: "/contact", name: "contact" },
+    ]) {
+      await page.goto(r.path, { waitUntil: "networkidle" });
+      const themeBtn = page.getByRole("button", { name: /Switch to dark theme/i });
+      if ((await themeBtn.count()) > 0) {
+        await themeBtn.click();
+      }
       const darkAttr = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
       expect(darkAttr).toBe("dark");
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(80);
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow, `${r.path} dark overflowed on ${testInfo.project.name}`).toBe(false);
+
+      const darkAxe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze();
+      const darkSerious = darkAxe.violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical"
+      );
+      expect(darkSerious).toEqual([]);
+
       await page.screenshot({
-        path: path.join(QA_SCREENSHOT_DIR, `desktop-1280-home-dark.png`),
+        path: path.join(AFTER_SCREENSHOT_DIR, `${testInfo.project.name}-${r.name}-dark.png`),
         fullPage: false,
       });
     }
@@ -87,7 +138,7 @@ test.describe("GroupDrive Platform — Design, Accessibility, Buyer, Dealer, Adm
     // Visit awarded pool where Buyer Aarav is a member
     await page.goto("/pools/mumbai-brezza-awarded");
     await expect(page.getByRole("heading", { name: "Side-by-Side Bid Comparison" })).toBeVisible();
-    await expect(page.getByText(/GroupDrive Fair Price Meter/i)).toBeVisible();
+    await expect(page.getByText(/Fair price check/i)).toBeVisible();
 
     // Ensure raw seeded phone never leaks in rendered text
     const bodyText = await page.locator("body").innerText();
@@ -150,8 +201,33 @@ test.describe("GroupDrive Platform — Design, Accessibility, Buyer, Dealer, Adm
     await page.goto("/admin");
     await expect(page.getByText("403 Forbidden")).toBeVisible();
 
-    // Sign out and check Admin CSV export & console
+    // Submit persisted /contact ticket & Pune waitlist alert before verifying Ops Admin inbox
     await page.evaluate(() => fetch("/api/auth/logout", { method: "POST" }));
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Notify me when Pune launches/i }).click();
+    const waitlistDialog = page.getByRole("dialog");
+    await expect(waitlistDialog.getByRole("heading", { name: "Launch alert for Pune" })).toBeVisible();
+    await waitlistDialog.getByLabel("Email Address").fill("anirudh.e2e@example.in");
+    await waitlistDialog.getByRole("checkbox").check();
+    await waitlistDialog.getByRole("button", { name: /Notify me for Pune/i }).click();
+    await expect(waitlistDialog.getByText(/Alert confirmed for Pune/i)).toBeVisible();
+    await waitlistDialog.getByRole("button", { name: "Done" }).click();
+
+    await page.goto("/contact", { waitUntil: "networkidle" });
+    await page.getByLabel(/Full Name/i).fill("Priya Nair");
+    await page.getByLabel(/Email Address/i).fill("priya.nair@example.in");
+    await page.getByRole("textbox", { name: /\+91 Mobile/i }).fill("+919820445566");
+    await page.getByLabel(/Message/i).fill("Need clarified RTO quote timing for Creta Mumbai pool.");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Send Inquiry" }).click();
+    await expect(page.getByText(/Message received — reference/i)).toBeVisible();
+    const ticketBanner = await page.locator("h3").filter({ hasText: "CD-INQ-" }).innerText();
+    const ticketMatch = ticketBanner.match(/CD-INQ-[A-Z0-9]{6}/);
+    expect(ticketMatch).not.toBeNull();
+    const ticketCode = ticketMatch![0];
+    expect(await page.locator("body").innerText()).not.toContain("9820445566");
+
+    // Check Admin CSV export, Inquiries inbox & triage, and City Waitlist
     await page.goto("/login", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: /Ops Admin/i }).click();
     await expect(page.getByLabel("Indian Mobile Number")).toHaveValue("+919820000001");
@@ -162,6 +238,14 @@ test.describe("GroupDrive Platform — Design, Accessibility, Buyer, Dealer, Adm
 
     await page.waitForURL("**/admin");
     await expect(page.getByRole("heading", { name: /GroupDrive Operations & Trust Control/i })).toBeVisible();
+
+    await page.getByRole("tab", { name: /Inquiries/i }).click();
+    await expect(page.getByText(ticketCode)).toBeVisible();
+    await expect(page.getByText("Priya Nair")).toBeVisible();
+    await page.getByRole("button", { name: "Resolve" }).first().click();
+
+    await page.getByRole("tab", { name: /Waitlist/i }).click();
+    await expect(page.getByText("an***@example.in")).toBeVisible();
 
     const csvResp = await page.evaluate(async () => {
       const res = await fetch("/api/admin/export?entity=pools");

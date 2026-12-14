@@ -5,6 +5,7 @@ IDs are stable; reference them in commits and PRs. Priority: M = must (MVP), S =
 ## Functional
 ### Auth & profiles
 - FR-001 M Phone OTP signup/login (India +91). AC: OTP 6 digits, 5 min expiry, 5 attempts/hour, resend after 30s.
+- FR-001a M Secondary auth methods (Email/Phone + Password via salted scrypt hash; Google OAuth 2.0 + PKCE). Accounts created via email/Google must verify a +91 mobile via OTP before joining a pool or confirming an award.
 - FR-002 M Buyer profile: name, city, optional email. Public display = first name + last initial only.
 - FR-003 M Roles: buyer, dealer, admin via RBAC; enforced in DB row-level security and API.
 

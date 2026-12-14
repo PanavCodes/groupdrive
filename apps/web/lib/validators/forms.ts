@@ -136,3 +136,135 @@ export const adminRankingWeightsSchema = z
   .refine((w) => w.price + w.delivery + w.rating + w.freebies > 0, {
     message: "At least one ranking weight must be positive",
   });
+
+export const CONTACT_INQUIRY_TOPICS = [
+  "buyer_support",
+  "dealer_partnership",
+  "pool_question",
+  "grievance",
+  "press",
+] as const;
+
+export const CONTACT_INQUIRY_STATUSES = ["open", "in_review", "resolved", "spam"] as const;
+
+export const contactInquirySchema = z.object({
+  name: z.string().trim().min(2, "Enter your name").max(80),
+  email: z.string().trim().email("Enter a valid email address").max(120),
+  phoneInput: z.string().trim().max(20).optional().or(z.literal("")),
+  topic: z.enum(CONTACT_INQUIRY_TOPICS),
+  citySlug: z.string().trim().min(2).max(40).default("mumbai"),
+  message: z
+    .string()
+    .trim()
+    .min(10, "Tell us a little more (at least 10 characters)")
+    .max(1500)
+    .refine((val) => !WHATSAPP_GROUP_LINK_REGEX.test(val), {
+      message: "External WhatsApp group links are not permitted on GroupDrive.",
+    }),
+  dpdpConsent: z.literal(true, {
+    message: "Please acknowledge our privacy notice before sending",
+  }),
+  turnstileToken: z.string().optional(),
+});
+
+export const cityWaitlistSchema = z
+  .object({
+    citySlug: z.enum(["pune", "delhi-ncr", "ahmedabad", "bengaluru", "hyderabad"]),
+    contactChannel: z.enum(["email", "phone"]),
+    email: z.string().trim().email("Enter a valid email address").max(120).optional().or(z.literal("")),
+    phoneInput: z.string().trim().max(20).optional().or(z.literal("")),
+    preferredModel: z.string().trim().max(80).optional().or(z.literal("")),
+    dpdpConsent: z.literal(true, {
+      message: "Consent is required before saving launch alerts",
+    }),
+    turnstileToken: z.string().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.contactChannel === "email" && (!val.email || val.email.trim().length < 5)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["email"],
+        message: "Enter a valid email address",
+      });
+    }
+    if (val.contactChannel === "phone" && (!val.phoneInput || val.phoneInput.trim().length < 10)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["phoneInput"],
+        message: "Enter a valid 10-digit +91 mobile number",
+      });
+    }
+  });
+
+export const passwordPolicySchema = z
+  .string()
+  .min(10, "Password must be at least 10 characters")
+  .max(128, "Password cannot exceed 128 characters")
+  .refine(
+    (value) => /[A-Za-z]/.test(value) && /\d/.test(value),
+    "Include at least one letter and one number"
+  );
+
+export const passwordRegisterSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your full name").max(80),
+  email: z.string().trim().email("Enter a valid email address").max(160),
+  password: passwordPolicySchema,
+  citySlug: z.literal(LAUNCH_MARKET_CITY_SLUG).default(LAUNCH_MARKET_CITY_SLUG),
+  dpdpConsent: z.literal(true, {
+    message: "DPDP data processing consent is required to continue",
+  }),
+  turnstileToken: z.string().optional(),
+});
+
+export const verifyEmailTokenSchema = z.object({
+  token: z.string().trim().min(16, "Invalid verification token").max(256),
+});
+
+export const passwordLoginSchema = z.object({
+  identifier: z
+    .string()
+    .trim()
+    .min(3, "Enter your email address or +91 mobile number")
+    .max(160),
+  password: z.string().min(1, "Enter your password").max(128),
+  turnstileToken: z.string().optional(),
+});
+
+export const passwordForgotSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address").max(160),
+  turnstileToken: z.string().optional(),
+});
+
+export const passwordResetSchema = z.object({
+  token: z.string().trim().min(16, "Invalid or expired reset token").max(256),
+  newPassword: passwordPolicySchema,
+});
+
+export const passwordSetSchema = z.object({
+  currentPassword: z.string().min(1).max(128).optional(),
+  newPassword: passwordPolicySchema,
+});
+
+export const linkPhoneOtpSchema = z.object({
+  phoneInput: z.string().trim().min(10, "Enter a valid 10-digit +91 mobile number"),
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit OTP code"),
+});
+
+export const resendEmailVerifySchema = z.object({
+  email: z.string().trim().email("Enter a valid email address").max(160),
+  turnstileToken: z.string().optional(),
+});
+
+export const reauthLinkSchema = z.discriminatedUnion("method", [
+  z.object({
+    method: z.literal("password"),
+    currentPassword: z.string().min(1, "Enter your current password").max(128),
+  }),
+  z.object({
+    method: z.literal("otp"),
+    phoneInput: z.string().trim().min(10, "Enter your linked 10-digit +91 mobile number"),
+    code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit OTP code"),
+  }),
+]);
+
+

@@ -24,7 +24,13 @@ build/
 # Local databases and generated visual captures
 db/.local-pgdata/
 db/.e2e-pgdata/
+db/.demo-build/
+db/.*-pgdata/
 references/captures/
+
+# Demo database snapshot (built on Vercel by `pnpm demo:snapshot`, never committed:
+# it is encrypted with the deploy's own keys)
+apps/web/demo/
 
 # Tests and coverage reports
 coverage/
@@ -37,8 +43,18 @@ apps/web/test-results/
 # TypeScript build state
 *.tsbuildinfo
 
+# Agent and tool local state (machine-specific)
+.claude/
+*.local.json
+
+# Private keys and certificates
+*.pem
+*.key
+
 # Operating system and editor files
 .DS_Store
 Thumbs.db
 Desktop.ini
 .idea/
+.vscode/*
+!.vscode/extensions.json

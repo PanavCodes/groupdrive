@@ -40,6 +40,8 @@ const envSchema = z.object({
   TELEPHONY_PROVIDER: z.enum(["mock", "exotel"]).default("mock"),
   EXOTEL_SID: z.string().optional(),
   EXOTEL_TOKEN: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
   SENTRY_DSN: z.string().optional(),
   NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(),
 });
@@ -67,6 +69,12 @@ export function getEnv(): AppEnv {
     if (parsed.ALLOW_DEV_OTP_BYPASS) {
       throw new Error("ALLOW_DEV_OTP_BYPASS must not be enabled in production");
     }
+  }
+
+  const hasGoogleId = Boolean(parsed.GOOGLE_CLIENT_ID?.trim());
+  const hasGoogleSecret = Boolean(parsed.GOOGLE_CLIENT_SECRET?.trim());
+  if (hasGoogleId !== hasGoogleSecret) {
+    throw new Error("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must either both be set or both be omitted");
   }
 
   cachedEnv = parsed;

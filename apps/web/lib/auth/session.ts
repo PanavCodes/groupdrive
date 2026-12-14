@@ -1,8 +1,8 @@
 import "server-only";
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { and, eq, gt, isNull } from "drizzle-orm";
-import { getServerDb, schema } from "@/lib/db";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { getServerDb, schema, type AppDb } from "@/lib/db";
 import { hashDeterministicToken } from "@/lib/privacy/crypto";
 import { getEnv } from "@/lib/validators/env";
 
@@ -15,6 +15,7 @@ export interface SessionPayload {
   dealerId: string | null;
   publicDisplayName: string;
   publicHandle: string;
+  hasVerifiedPhone: boolean;
   exp: number;
 }
 
@@ -78,6 +79,7 @@ export async function getVerifiedSession(): Promise<SessionPayload | null> {
       role: schema.users.role,
       publicDisplayName: schema.users.publicDisplayName,
       publicHandle: schema.users.publicHandle,
+      phoneEncrypted: schema.users.phoneEncrypted,
       deletedAt: schema.users.deletedAt,
     })
     .from(schema.userSessions)
@@ -111,6 +113,7 @@ export async function getVerifiedSession(): Promise<SessionPayload | null> {
     dealerId,
     publicDisplayName: row.publicDisplayName,
     publicHandle: row.publicHandle,
+    hasVerifiedPhone: Boolean(row.phoneEncrypted),
     exp: cookieSession.exp,
   };
 }
@@ -123,6 +126,7 @@ export async function createServerSession(userId: string): Promise<SessionPayloa
       role: schema.users.role,
       publicDisplayName: schema.users.publicDisplayName,
       publicHandle: schema.users.publicHandle,
+      phoneEncrypted: schema.users.phoneEncrypted,
     })
     .from(schema.users)
     .where(eq(schema.users.id, userId))
@@ -160,6 +164,7 @@ export async function createServerSession(userId: string): Promise<SessionPayloa
     dealerId,
     publicDisplayName: user.publicDisplayName,
     publicHandle: user.publicHandle,
+    hasVerifiedPhone: Boolean(user.phoneEncrypted),
     exp: expiresAt.getTime(),
   };
 
@@ -173,6 +178,26 @@ export async function createServerSession(userId: string): Promise<SessionPayloa
   });
 
   return payload;
+}
+
+export async function revokeAllUserSessions(
+  db: AppDb,
+  userId: string,
+  preserveTokenHash?: string
+): Promise<void> {
+  const now = new Date();
+  await db
+    .update(schema.userSessions)
+    .set({ revokedAt: now })
+    .where(
+      preserveTokenHash
+        ? and(
+            eq(schema.userSessions.userId, userId),
+            isNull(schema.userSessions.revokedAt),
+            sql`${schema.userSessions.tokenHash} <> ${preserveTokenHash}`
+          )
+        : and(eq(schema.userSessions.userId, userId), isNull(schema.userSessions.revokedAt))
+    );
 }
 
 export async function revokeCurrentSession(): Promise<void> {

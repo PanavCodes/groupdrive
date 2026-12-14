@@ -2,34 +2,47 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, RotateCcw, Search, Users } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Scale,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Slider } from "@/components/ui/slider";
-import { formatInrExact, formatInrShort } from "@/lib/money/inr";
+import { useToast } from "@/components/ui/toast";
+import { filterValidModelCards, type ValidatedCarCardViewModel } from "@/lib/catalog/card-view-model";
+import {
+  BODY_FILTERS,
+  BUDGET_BRACKETS,
+  FUEL_FILTERS,
+  MAX_BUDGET_LAKHS,
+  MIN_BUDGET_LAKHS,
+  ONE_LAKH_PAISE,
+  SLIDER_TICK_LABELS,
+  clampBudgetLakhs,
+  computeFuelCounts,
+  filterAndSortCards,
+  lakhsToSliderPos,
+  parseFuelParam,
+  serializeExplorerQuery,
+  sliderPosToLakhs,
+  suggestHigherBudget,
+  type ExplorerFilterState,
+  type SortOption,
+} from "@/lib/catalog/explorer-logic";
 import type { CatalogModelView } from "@/lib/queries/catalog";
+import { CarCompareDrawer } from "./CarCompareDrawer";
 import { CarMediaFrame } from "./CarMediaFrame";
-
-const ONE_LAKH_PAISE = 10_000_000;
-const MIN_BUDGET_LAKHS = 6;
-const MAX_BUDGET_LAKHS = 65;
-
-const BUDGET_PRESETS = [
-  { label: "Under ₹10L", value: 10 },
-  { label: "Under ₹15L", value: 15 },
-  { label: "Under ₹22L", value: 22 },
-  { label: "Under ₹35L", value: 35 },
-  { label: "All (₹65L+)", value: 65 },
-];
-
-type SortOption = "pools" | "price-asc" | "price-desc" | "trims";
-
-function clampBudget(value: number | undefined, fallback: number): number {
-  if (value === undefined || !Number.isFinite(value)) return fallback;
-  return Math.min(MAX_BUDGET_LAKHS, Math.max(MIN_BUDGET_LAKHS, Math.round(value)));
-}
 
 export function BudgetExplorer({
   cityName,
@@ -40,6 +53,8 @@ export function BudgetExplorer({
   initialBody = "all",
   initialFuel = "all",
   initialSort = "pools",
+  initialOpenPoolsOnly = false,
+  initialQuery = "",
 }: {
   cityName: string;
   models: CatalogModelView[];
@@ -49,165 +64,354 @@ export function BudgetExplorer({
   initialBody?: string;
   initialFuel?: string;
   initialSort?: SortOption;
+  initialOpenPoolsOnly?: boolean;
+  initialQuery?: string;
 }) {
+  const pathname = usePathname();
+  const { pushToast } = useToast();
+  const syncUrl = !compact;
   const defaultBudget = compact ? 18 : MAX_BUDGET_LAKHS;
-  const resolvedInitialBudget = clampBudget(initialBudget, defaultBudget);
-  const [budgetLakhs, setBudgetLakhs] = React.useState<number[]>([resolvedInitialBudget]);
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [brandFilter, setBrandFilter] = React.useState(initialBrand);
-  const [bodyFilter, setBodyFilter] = React.useState<string>(initialBody.toLowerCase());
-  const [fuelFilter, setFuelFilter] = React.useState<string>(initialFuel.toLowerCase());
+  const initialLimit = compact ? 3 : 9;
+
+  const validatedCards = React.useMemo(
+    () => filterValidModelCards(models, cityName),
+    [models, cityName]
+  );
+
+  const [budgetLakhs, setBudgetLakhs] = React.useState<number>(() =>
+    clampBudgetLakhs(initialBudget, defaultBudget)
+  );
+  const [searchQuery, setSearchQuery] = React.useState(initialQuery);
+  const [brandSlug, setBrandSlug] = React.useState(initialBrand);
+  const [bodyType, setBodyType] = React.useState(initialBody.toLowerCase());
+  const [fuels, setFuels] = React.useState<string[]>(() => parseFuelParam(initialFuel));
   const [sortBy, setSortBy] = React.useState<SortOption>(initialSort);
-  const [onlyOpenPools, setOnlyOpenPools] = React.useState(false);
+  const [onlyOpenPools, setOnlyOpenPools] = React.useState(initialOpenPoolsOnly);
+  const [expandedAll, setExpandedAll] = React.useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = React.useState(false);
+  const [compareSlugs, setCompareSlugs] = React.useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = React.useState(false);
 
-  const budgetMaxPaise = (budgetLakhs[0] ?? MAX_BUDGET_LAKHS) * ONE_LAKH_PAISE;
-  const queryLower = searchQuery.trim().toLowerCase();
+  const currentState: ExplorerFilterState = React.useMemo(
+    () => ({
+      budgetLakhs,
+      searchQuery,
+      brandSlug,
+      bodyType,
+      fuels,
+      sortBy,
+      onlyOpenPools,
+    }),
+    [budgetLakhs, searchQuery, brandSlug, bodyType, fuels, sortBy, onlyOpenPools]
+  );
 
-  const filtered = React.useMemo(() => {
-    const matches = models.filter((m) => {
-      if (m.minOnRoadPaise > budgetMaxPaise) return false;
-      if (brandFilter !== "all" && m.brandSlug !== brandFilter) return false;
-      if (bodyFilter !== "all" && m.bodyType.toLowerCase() !== bodyFilter) return false;
-      if (onlyOpenPools && m.openPoolCount === 0) return false;
-      if (queryLower && !`${m.brandName} ${m.name} ${m.segment}`.toLowerCase().includes(queryLower)) {
-        return false;
+  const commitUrl = React.useCallback(
+    (nextState: ExplorerFilterState) => {
+      if (!syncUrl || typeof window === "undefined") return;
+      const qs = serializeExplorerQuery(nextState, defaultBudget);
+      const nextHref = `${pathname}${qs}`;
+      if (`${window.location.pathname}${window.location.search}` !== nextHref) {
+        window.history.pushState(null, "", nextHref);
       }
-      if (
-        fuelFilter !== "all" &&
-        !m.variants.some((v) => v.fuel.toLowerCase() === fuelFilter && v.estimatedOnRoadPaise <= budgetMaxPaise)
-      ) {
-        return false;
-      }
-      return true;
-    });
+    },
+    [syncUrl, pathname, defaultBudget]
+  );
 
-    return [...matches].sort((a, b) => {
-      if (sortBy === "price-asc") {
-        return a.minOnRoadPaise - b.minOnRoadPaise;
+  const applyUpdate = React.useCallback(
+    (patch: Partial<ExplorerFilterState>, pushHistory = true) => {
+      const next: ExplorerFilterState = {
+        budgetLakhs: patch.budgetLakhs ?? budgetLakhs,
+        searchQuery: patch.searchQuery ?? searchQuery,
+        brandSlug: patch.brandSlug ?? brandSlug,
+        bodyType: patch.bodyType ?? bodyType,
+        fuels: patch.fuels ?? fuels,
+        sortBy: patch.sortBy ?? sortBy,
+        onlyOpenPools: patch.onlyOpenPools ?? onlyOpenPools,
+      };
+      setBudgetLakhs(next.budgetLakhs);
+      setSearchQuery(next.searchQuery);
+      setBrandSlug(next.brandSlug);
+      setBodyType(next.bodyType);
+      setFuels(next.fuels);
+      setSortBy(next.sortBy);
+      setOnlyOpenPools(next.onlyOpenPools);
+      setExpandedAll(false);
+      if (pushHistory) {
+        commitUrl(next);
       }
-      if (sortBy === "price-desc") {
-        return b.minOnRoadPaise - a.minOnRoadPaise;
-      }
-      if (sortBy === "trims") {
-        if (b.variants.length !== a.variants.length) return b.variants.length - a.variants.length;
-        return a.minOnRoadPaise - b.minOnRoadPaise;
-      }
-      // Default ("pools"): prioritize active buyer cohorts first, then lower entry price.
-      const aActive = a.activePool ? 1 : 0;
-      const bActive = b.activePool ? 1 : 0;
-      if (aActive !== bActive) return bActive - aActive;
-      const memberDiff = (b.activePool?.memberCount ?? 0) - (a.activePool?.memberCount ?? 0);
-      if (memberDiff !== 0) return memberDiff;
-      return a.minOnRoadPaise - b.minOnRoadPaise;
-    });
-  }, [models, budgetMaxPaise, brandFilter, bodyFilter, fuelFilter, onlyOpenPools, queryLower, sortBy]);
+    },
+    [budgetLakhs, searchQuery, brandSlug, bodyType, fuels, sortBy, onlyOpenPools, commitUrl]
+  );
 
-  const hasActiveFilters =
-    searchQuery.trim() !== "" ||
-    brandFilter !== "all" ||
-    bodyFilter !== "all" ||
-    fuelFilter !== "all" ||
-    sortBy !== "pools" ||
-    onlyOpenPools ||
-    budgetLakhs[0] !== defaultBudget;
+  // Restore explorer filters cleanly when browser Back/Forward triggers popstate
+  React.useEffect(() => {
+    if (!syncUrl || typeof window === "undefined") return;
+    const onPopState = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const b = sp.get("budget") ? Number(sp.get("budget")) : undefined;
+      const sortParam = sp.get("sort");
+      const restoredSort: SortOption =
+        sortParam === "price-asc" ||
+        sortParam === "price-desc" ||
+        sortParam === "trims" ||
+        sortParam === "buyers"
+          ? sortParam
+          : "pools";
 
-  const resetAllFilters = () => {
-    setBudgetLakhs([MAX_BUDGET_LAKHS]);
-    setSearchQuery("");
-    setBrandFilter("all");
-    setBodyFilter("all");
-    setFuelFilter("all");
-    setSortBy("pools");
-    setOnlyOpenPools(false);
+      setBudgetLakhs(clampBudgetLakhs(b, defaultBudget));
+      setBrandSlug(sp.get("brand") ?? "all");
+      setBodyType((sp.get("body") ?? "all").toLowerCase());
+      setFuels(parseFuelParam(sp.get("fuel")));
+      setSortBy(restoredSort);
+      setOnlyOpenPools(sp.get("pools") === "1");
+      setSearchQuery(sp.get("q") ?? "");
+      setExpandedAll(false);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [syncUrl, defaultBudget]);
+
+  const filtered = React.useMemo(
+    () => filterAndSortCards(validatedCards, currentState),
+    [validatedCards, currentState]
+  );
+
+  const fuelCounts = React.useMemo(
+    () =>
+      computeFuelCounts(validatedCards, {
+        budgetLakhs,
+        searchQuery,
+        brandSlug,
+        bodyType,
+        onlyOpenPools,
+      }),
+    [validatedCards, budgetLakhs, searchQuery, brandSlug, bodyType, onlyOpenPools]
+  );
+
+  const matchedBrandsCount = React.useMemo(
+    () => new Set(filtered.map((c) => c.brandSlug)).size,
+    [filtered]
+  );
+  const openPoolMatchesCount = React.useMemo(
+    () => filtered.filter((c) => c.openPoolCount > 0).length,
+    [filtered]
+  );
+
+  const higherBudgetSuggestion = React.useMemo(
+    () => (filtered.length === 0 ? suggestHigherBudget(validatedCards, currentState) : null),
+    [filtered.length, validatedCards, currentState]
+  );
+
+  const brandOptions = React.useMemo(
+    () =>
+      Array.from(new Map(validatedCards.map((m) => [m.brandSlug, m.brandName])).entries()).sort(
+        (a, b) => a[1].localeCompare(b[1])
+      ),
+    [validatedCards]
+  );
+
+  const sliderPos = React.useMemo(() => lakhsToSliderPos(budgetLakhs), [budgetLakhs]);
+  const budgetMaxPaise = budgetLakhs * ONE_LAKH_PAISE;
+  const sliderAriaValueText =
+    budgetLakhs >= MAX_BUDGET_LAKHS
+      ? `All budgets above Rs ${MAX_BUDGET_LAKHS} lakh on-road in ${cityName}`
+      : `Rs ${budgetLakhs} lakh on-road in ${cityName}`;
+
+  const toggleFuelChip = (fuel: string) => {
+    const nextFuels = fuels.includes(fuel)
+      ? fuels.filter((f) => f !== fuel)
+      : [...fuels, fuel];
+    applyUpdate({ fuels: nextFuels });
   };
 
-  const displayedModels = compact ? filtered.slice(0, 6) : filtered;
-  const activeBudget = budgetLakhs[0] ?? MAX_BUDGET_LAKHS;
-  const exploreBudgetHref = `/cars?budget=${activeBudget}${fuelFilter !== "all" ? `&fuel=${fuelFilter}` : ""}`;
+  const resetAllFilters = () => {
+    applyUpdate({
+      budgetLakhs: MAX_BUDGET_LAKHS,
+      searchQuery: "",
+      brandSlug: "all",
+      bodyType: "all",
+      fuels: [],
+      sortBy: "pools",
+      onlyOpenPools: false,
+    });
+  };
+
+  const toggleCompare = (slug: string, label: string) => {
+    setCompareSlugs((prev) => {
+      if (prev.includes(slug)) {
+        return prev.filter((s) => s !== slug);
+      }
+      if (prev.length >= 3) {
+        pushToast({
+          title: "Compare supports up to 3 models",
+          description: `Remove one model before adding ${label}.`,
+          tone: "info",
+        });
+        return prev;
+      }
+      return [...prev, slug];
+    });
+  };
+
+  const compareModels = React.useMemo(
+    () =>
+      compareSlugs
+        .map((s) => validatedCards.find((m) => m.slug === s))
+        .filter((m): m is ValidatedCarCardViewModel => Boolean(m)),
+    [compareSlugs, validatedCards]
+  );
+
+  const activeFilterChipsCount =
+    fuels.length +
+    (brandSlug !== "all" ? 1 : 0) +
+    (bodyType !== "all" ? 1 : 0) +
+    (onlyOpenPools ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
+
+  const hasActiveFilters =
+    activeFilterChipsCount > 0 || sortBy !== "pools" || budgetLakhs !== defaultBudget;
+
+  const displayedModels = expandedAll ? filtered : filtered.slice(0, initialLimit);
+  const fullCatalogHref = `/cars${serializeExplorerQuery(currentState, MAX_BUDGET_LAKHS)}`;
 
   return (
     <div className="space-y-5">
-      <div className="space-y-4 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 shadow-[var(--sh-1)]">
+      {/* Main Budget & Filter Control Panel */}
+      <div className="space-y-4 rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
         <div className="grid gap-4 md:grid-cols-12 md:items-center">
           <div className="space-y-2.5 md:col-span-9">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <Label className="text-xs uppercase tracking-wide text-[var(--muted)]">
-                On-road budget ceiling · {cityName}
+                Your on-road budget
               </Label>
-              <span className="text-lg sm:text-xl font-semibold text-[var(--accent)] tabular-nums">
-                {activeBudget >= MAX_BUDGET_LAKHS
-                  ? `All budgets (₹${MAX_BUDGET_LAKHS}L+)`
-                  : `Up to ₹${activeBudget} lakh on-road`}
+              <span className="price text-2xl text-[var(--text)] sm:text-3xl">
+                {budgetLakhs >= MAX_BUDGET_LAKHS ? "Any budget" : `Up to ₹${budgetLakhs} lakh`}
               </span>
             </div>
+
             <Slider
-              value={budgetLakhs}
-              onValueChange={setBudgetLakhs}
-              min={MIN_BUDGET_LAKHS}
-              max={MAX_BUDGET_LAKHS}
+              value={[sliderPos]}
+              onValueChange={(vals) => {
+                const mapped = sliderPosToLakhs(vals[0] ?? 100);
+                setBudgetLakhs(mapped);
+              }}
+              onValueCommit={(vals) => {
+                const mapped = sliderPosToLakhs(vals[0] ?? 100);
+                commitUrl({ ...currentState, budgetLakhs: mapped });
+              }}
+              min={0}
+              max={100}
               step={1}
               aria-label="Maximum on-road budget in lakhs"
+              ariaValueText={sliderAriaValueText}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <div className="flex flex-wrap gap-1.5">
-                {BUDGET_PRESETS.map((preset) => (
+
+            {/* Non-linear scale tick labels */}
+            <div className="relative flex items-center justify-between text-[11px] font-medium text-[var(--muted)] tabular-nums">
+              {SLIDER_TICK_LABELS.map((tick) => (
+                <button
+                  key={tick.label}
+                  type="button"
+                  onClick={() => applyUpdate({ budgetLakhs: sliderPosToLakhs(tick.pos) })}
+                  className="hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] cursor-pointer rounded px-1"
+                >
+                  {tick.label}
+                </button>
+              ))}
+            </div>
+
+            {/* 8 Single-Select Bracket Chips */}
+            <div
+              role="group"
+              aria-label="Budget brackets"
+              className="flex flex-wrap gap-1.5 pt-1"
+            >
+              {BUDGET_BRACKETS.map((preset) => {
+                const isSelected = budgetLakhs === preset.value;
+                return (
                   <button
                     key={preset.value}
                     type="button"
-                    aria-pressed={activeBudget === preset.value}
-                    onClick={() => setBudgetLakhs([preset.value])}
-                    className={`min-h-10 rounded-[var(--r-sm)] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                      activeBudget === preset.value
+                    aria-pressed={isSelected}
+                    onClick={() => applyUpdate({ budgetLakhs: preset.value })}
+                    className={`min-h-11 sm:min-h-9 rounded-[var(--r-sm)] px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                      isSelected
                         ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
                         : "bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--border)]"
                     }`}
                   >
                     {preset.label}
                   </button>
-                ))}
-              </div>
-              <span className="text-[11px] text-[var(--muted)] tabular-nums">
-                ₹{MIN_BUDGET_LAKHS}L – ₹{MAX_BUDGET_LAKHS}L+
-              </span>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-3 md:col-span-3 md:flex-col md:items-end md:justify-center">
-            <span className="text-xs text-[var(--muted)]">Matching inventory</span>
-            <span className="text-sm font-semibold tabular-nums text-[var(--text)]">
-              {filtered.length} model{filtered.length === 1 ? "" : "s"} in budget
+          <div
+            aria-live="polite"
+            className="flex flex-col justify-center gap-1 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3.5 md:col-span-3"
+          >
+            <span className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
+              Matching cars
             </span>
+            <p className="text-sm font-semibold tabular-nums text-[var(--text)]">
+              {filtered.length} car{filtered.length === 1 ? "" : "s"} across{" "}
+              {matchedBrandsCount} brand{matchedBrandsCount === 1 ? "" : "s"}
+            </p>
+            <p className="text-xs font-medium tabular-nums text-[var(--accent)]">
+              {openPoolMatchesCount} with an open pool
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Desktop & Tablet Fuel Multi-Select + Sort */}
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-xs">
+          <div role="group" aria-label="Filter by fuel type" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 font-medium text-[var(--muted)]">Fuel:</span>
-            {["all", "petrol", "diesel", "cng", "hybrid", "ev"].map((fuel) => (
-              <button
-                key={fuel}
-                type="button"
-                aria-pressed={fuelFilter === fuel}
-                onClick={() => setFuelFilter(fuel)}
-                className={`min-h-9 rounded-[var(--r-sm)] px-2.5 py-1.5 font-medium cursor-pointer transition-colors ${
-                  fuelFilter === fuel
-                    ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
-                    : "bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--border)]"
-                }`}
-              >
-                {fuel === "all" ? "All" : fuel.toUpperCase()}
-              </button>
-            ))}
+            <button
+              type="button"
+              aria-pressed={fuels.length === 0}
+              onClick={() => applyUpdate({ fuels: [] })}
+              className={`min-h-9 rounded-[var(--r-sm)] px-2.5 py-1.5 font-medium cursor-pointer transition-colors ${
+                fuels.length === 0
+                  ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                  : "bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--border)]"
+              }`}
+            >
+              All ({fuelCounts.all ?? 0})
+            </button>
+            {FUEL_FILTERS.map((fuel) => {
+              const selected = fuels.includes(fuel);
+              return (
+                <button
+                  key={fuel}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => toggleFuelChip(fuel)}
+                  className={`min-h-9 rounded-[var(--r-sm)] px-2.5 py-1.5 font-medium cursor-pointer transition-colors tabular-nums ${
+                    selected
+                      ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                      : "bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--border)]"
+                  }`}
+                >
+                  {fuel.toUpperCase()} ({fuelCounts[fuel] ?? 0})
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-2">
             <span className="font-medium text-[var(--muted)]">Sort:</span>
-            <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-              <SelectTrigger className="min-h-9 w-[175px]" aria-label="Sort matching cars">
+            <Select
+              value={sortBy}
+              onValueChange={(v) => applyUpdate({ sortBy: v as SortOption })}
+            >
+              <SelectTrigger className="min-h-9 w-[190px]" aria-label="Sort matching cars">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="pools">Active pools first</SelectItem>
+                <SelectItem value="pools">Open pools first</SelectItem>
+                <SelectItem value="buyers">Most buyers joined</SelectItem>
                 <SelectItem value="price-asc">Price: Low to High</SelectItem>
                 <SelectItem value="price-desc">Price: High to Low</SelectItem>
                 <SelectItem value="trims">Most variants</SelectItem>
@@ -216,6 +420,7 @@ export function BudgetExplorer({
           </div>
         </div>
 
+        {/* Search input visible across all viewports when on full /cars explorer */}
         {!compact ? (
           <div className="space-y-3 border-t border-[var(--border)] pt-3.5 text-xs">
             <div className="grid gap-2.5 sm:grid-cols-12 sm:items-center">
@@ -229,33 +434,36 @@ export function BudgetExplorer({
                 />
                 <Input
                   id="explorer-search"
-                  placeholder="Search brand or model"
+                  placeholder="Search brand, model, or segment"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => applyUpdate({ searchQuery: e.target.value }, false)}
+                  onBlur={() => commitUrl(currentState)}
                   className="pl-8 h-10 text-sm"
                 />
               </div>
 
-              <div className="sm:col-span-7 flex flex-wrap items-center gap-2 sm:justify-end">
-                <Select value={brandFilter} onValueChange={setBrandFilter}>
+              <div className="hidden md:flex sm:col-span-7 flex-wrap items-center gap-2 sm:justify-end">
+                <Select
+                  value={brandSlug}
+                  onValueChange={(v) => applyUpdate({ brandSlug: v })}
+                >
                   <SelectTrigger className="min-h-10 w-full sm:w-[180px]" aria-label="Filter by brand">
                     <SelectValue placeholder="All brands" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All brands</SelectItem>
-                    {Array.from(new Map(models.map((model) => [model.brandSlug, model.brandName])).entries())
-                      .sort((a, b) => a[1].localeCompare(b[1]))
-                      .map(([slug, name]) => (
-                        <SelectItem key={slug} value={slug}>
-                          {name}
-                        </SelectItem>
-                      ))}
+                    {brandOptions.map(([slug, name]) => (
+                      <SelectItem key={slug} value={slug}>
+                        {name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
+
                 <button
                   type="button"
                   aria-pressed={onlyOpenPools}
-                  onClick={() => setOnlyOpenPools((prev) => !prev)}
+                  onClick={() => applyUpdate({ onlyOpenPools: !onlyOpenPools })}
                   className={`inline-flex min-h-10 items-center gap-1.5 rounded-[var(--r-sm)] px-3 py-2 font-medium cursor-pointer transition-colors ${
                     onlyOpenPools
                       ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
@@ -263,8 +471,9 @@ export function BudgetExplorer({
                   }`}
                 >
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Open Pools Only</span>
+                  <span>Only with open pools</span>
                 </button>
+
                 {hasActiveFilters ? (
                   <button
                     type="button"
@@ -278,16 +487,16 @@ export function BudgetExplorer({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="hidden md:flex flex-wrap items-center gap-1.5">
               <span className="text-[var(--muted)] font-medium mr-1">Body:</span>
-              {["all", "suv", "sedan", "hatchback", "mpv"].map((type) => (
+              {BODY_FILTERS.map((type) => (
                 <button
                   key={type}
                   type="button"
-                  aria-pressed={bodyFilter === type}
-                  onClick={() => setBodyFilter(type)}
+                  aria-pressed={bodyType === type}
+                  onClick={() => applyUpdate({ bodyType: type })}
                   className={`min-h-9 rounded-[var(--r-sm)] px-2.5 py-1.5 font-medium cursor-pointer transition-colors ${
-                    bodyFilter === type
+                    bodyType === type
                       ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
                       : "bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--border)]"
                   }`}
@@ -300,14 +509,154 @@ export function BudgetExplorer({
         ) : null}
       </div>
 
+      {/* Sticky Compact Mobile Filter Bar + Bottom Sheet */}
+      <div className="md:hidden sticky top-[57px] z-20 -mx-1 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 shadow-[var(--sh-1)] flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold tabular-nums text-[var(--text)]">
+          {filtered.length} matching ·{" "}
+          <span className="text-[var(--accent)]">
+            {budgetLakhs >= MAX_BUDGET_LAKHS ? `₹${MIN_BUDGET_LAKHS}L–₹${MAX_BUDGET_LAKHS}L+` : `≤ ₹${budgetLakhs}L`}
+          </span>
+        </span>
+        <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
+          <SheetTrigger asChild>
+            <Button type="button" size="sm" variant="secondary" className="min-h-11 px-3">
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                Fuel &amp; Sort{activeFilterChipsCount > 0 ? ` (${activeFilterChipsCount})` : ""}
+              </span>
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="bottom" className="space-y-4">
+            <SheetTitle>Filter &amp; Sort {cityName} Cars</SheetTitle>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-[var(--muted)]">Fuel Type (multi-select)</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={fuels.length === 0}
+                  onClick={() => applyUpdate({ fuels: [] })}
+                  className={`min-h-11 rounded-[var(--r-sm)] px-3 py-2 text-xs font-medium cursor-pointer ${
+                    fuels.length === 0
+                      ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                      : "bg-[var(--surface-subtle)] text-[var(--text)]"
+                  }`}
+                >
+                  All ({fuelCounts.all ?? 0})
+                </button>
+                {FUEL_FILTERS.map((fuel) => (
+                  <button
+                    key={fuel}
+                    type="button"
+                    aria-pressed={fuels.includes(fuel)}
+                    onClick={() => toggleFuelChip(fuel)}
+                    className={`min-h-11 rounded-[var(--r-sm)] px-3 py-2 text-xs font-medium cursor-pointer tabular-nums ${
+                      fuels.includes(fuel)
+                        ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                        : "bg-[var(--surface-subtle)] text-[var(--text)]"
+                    }`}
+                  >
+                    {fuel.toUpperCase()} ({fuelCounts[fuel] ?? 0})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mobile-sort-select">Sort order</Label>
+              <Select
+                value={sortBy}
+                onValueChange={(v) => applyUpdate({ sortBy: v as SortOption })}
+              >
+                <SelectTrigger id="mobile-sort-select" className="min-h-11 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pools">Open pools first</SelectItem>
+                  <SelectItem value="buyers">Most buyers joined</SelectItem>
+                  <SelectItem value="price-asc">Price: Low to High</SelectItem>
+                  <SelectItem value="price-desc">Price: High to Low</SelectItem>
+                  <SelectItem value="trims">Most variants</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {!compact ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="mobile-brand-select">Brand</Label>
+                  <Select
+                    value={brandSlug}
+                    onValueChange={(v) => applyUpdate({ brandSlug: v })}
+                  >
+                    <SelectTrigger id="mobile-brand-select" className="min-h-11 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All brands</SelectItem>
+                      {brandOptions.map(([slug, name]) => (
+                        <SelectItem key={slug} value={slug}>
+                          {name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    aria-pressed={onlyOpenPools}
+                    onClick={() => applyUpdate({ onlyOpenPools: !onlyOpenPools })}
+                    className={`w-full min-h-11 rounded-[var(--r-sm)] px-3 py-2 text-xs font-medium cursor-pointer ${
+                      onlyOpenPools
+                        ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                        : "border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)]"
+                    }`}
+                  >
+                    Open Pools Only
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+              <Button type="button" variant="ghost" onClick={resetAllFilters}>
+                Reset all
+              </Button>
+              <Button type="button" onClick={() => setMobileSheetOpen(false)}>
+                Show {filtered.length} cars
+              </Button>
+            </div>
+          </SheetContent>
+        </Sheet>
+      </div>
+
+      {/* Results Grid or Actionable Empty State */}
       {displayedModels.length === 0 ? (
         <EmptyState
-          title="No models match under this filter"
-          description="Increase your on-road budget ceiling or clear search, fuel, or open-pool filters."
+          title="No cars match this combination"
+          description="Raise your budget or clear a filter to see more cars."
           action={
-            <Button size="sm" variant="secondary" onClick={resetAllFilters}>
-              Reset All Filters
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {higherBudgetSuggestion ? (
+                <Button
+                  size="sm"
+                  onClick={() => applyUpdate({ budgetLakhs: higherBudgetSuggestion.budgetLakhs })}
+                >
+                  Raise budget to ₹{higherBudgetSuggestion.budgetLakhs}L to see{" "}
+                  {higherBudgetSuggestion.matchCount} car
+                  {higherBudgetSuggestion.matchCount === 1 ? "" : "s"}
+                </Button>
+              ) : null}
+              {fuels.length > 0 ? (
+                <Button size="sm" variant="secondary" onClick={() => applyUpdate({ fuels: [] })}>
+                  Clear fuel filter
+                </Button>
+              ) : null}
+              <Button size="sm" variant="secondary" onClick={resetAllFilters}>
+                Reset all filters
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -317,21 +666,21 @@ export function BudgetExplorer({
               const variantsInBudget = model.variants.filter(
                 (v) => v.estimatedOnRoadPaise <= budgetMaxPaise
               ).length;
-              const fuelList = Array.from(
-                new Set(model.variants.map((v) => v.fuel.toUpperCase()))
-              ).join(" / ");
-              const transList = Array.from(
-                new Set(model.variants.map((v) => v.transmission))
-              ).join(" · ");
-              const priceRangeText =
-                model.minOnRoadPaise < model.maxOnRoadPaise
-                  ? `${formatInrShort(model.minOnRoadPaise)} – ${formatInrShort(model.maxOnRoadPaise)}`
-                  : `From ${formatInrShort(model.minOnRoadPaise)}`;
+              const isCompared = compareSlugs.includes(model.slug);
+              const primaryHref = model.activePool
+                ? `/pools/${model.activePool.slug}`
+                : `/cars/${model.slug}`;
+              const primaryCtaLabel =
+                model.statusBadge.kind === "bidding"
+                  ? "View pool"
+                  : model.statusBadge.kind === "open"
+                    ? "Join pool"
+                    : "Start a pool";
 
               return (
                 <article
                   key={model.id}
-                  className="group flex min-w-0 flex-col overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--sh-1)] transition-[border-color,box-shadow] duration-150 hover:border-[var(--border-strong)] hover:shadow-[var(--sh-2)]"
+                  className="group flex min-w-0 flex-col overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] transition-[border-color,box-shadow] duration-150 hover:border-[var(--border-strong)] hover:shadow-[var(--sh-2)]"
                 >
                   <div className="relative">
                     <Link
@@ -346,12 +695,27 @@ export function BudgetExplorer({
                         className="aspect-[16/10]"
                       />
                     </Link>
-                    {model.activePool ? (
-                      <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] shadow-[var(--sh-1)] tabular-nums">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-                        {model.activePool.memberCount} joined
-                      </span>
-                    ) : null}
+                    <span
+                      className={`pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold shadow-[var(--sh-1)] tabular-nums ${
+                        model.statusBadge.kind === "open"
+                          ? "bg-[var(--surface)] text-[var(--accent)]"
+                          : model.statusBadge.kind === "bidding"
+                            ? "bg-[var(--surface)] text-[var(--warn)]"
+                            : "bg-[var(--surface)] text-[var(--muted)]"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          model.statusBadge.kind === "open"
+                            ? "bg-[var(--accent)]"
+                            : model.statusBadge.kind === "bidding"
+                              ? "bg-[var(--warn)]"
+                              : "bg-[var(--muted)]"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {model.statusBadge.label}
+                    </span>
                   </div>
 
                   <div className="flex flex-1 flex-col p-4">
@@ -360,63 +724,60 @@ export function BudgetExplorer({
                       <span>{model.segment}</span>
                     </div>
 
-                    <h2 className="mt-1 text-lg font-semibold text-[var(--text)]">
-                      <Link href={`/cars/${model.slug}`} className="transition-colors hover:text-[var(--accent)]">
+                    <h2 className="mt-1.5 text-lg font-semibold text-[var(--text)]">
+                      <Link
+                        href={`/cars/${model.slug}`}
+                        className="transition-colors hover:text-[var(--accent)]"
+                      >
                         {model.brandName} {model.name}
                       </Link>
                     </h2>
+
                     <p className="mt-0.5 text-xs text-[var(--muted)]">
-                      {fuelList} <span aria-hidden="true">·</span> {transList}
+                      {model.fuelSummary} <span aria-hidden="true">·</span> {model.transmissionSummary}
                     </p>
 
                     <div className="mt-3.5 border-t border-[var(--border)] pt-3 tabular-nums">
                       <div className="flex items-baseline justify-between gap-2">
                         <p
-                          className="text-sm sm:text-base font-semibold text-[var(--text)]"
-                          title={`Exact base variant estimate: ${formatInrExact(model.minOnRoadPaise)}`}
+                          className="price text-lg text-[var(--text)]"
+                          title={model.exactMinOnRoadTitle}
                         >
-                          {priceRangeText}
+                          {model.priceRangeText}
                         </p>
                         <span className="shrink-0 text-xs font-medium text-[var(--accent)]">
-                          {variantsInBudget}/{model.variants.length} trims
+                          {variantsInBudget > 0 && variantsInBudget < model.variantCount
+                            ? `${variantsInBudget}/${model.variantCount} trims`
+                            : `${model.variantCount} trim${model.variantCount === 1 ? "" : "s"}`}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                        Est. {cityName} on-road (ex-showroom {formatInrShort(model.minExShowroomPaise)}+)
+                        {model.exShowroomStartingText}
                       </p>
                     </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3.5">
-                      {model.activePool ? (
-                        <>
-                          <Link
-                            href={`/cars/${model.slug}`}
-                            className="inline-flex min-h-9 items-center text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] hover:underline"
-                          >
-                            Variants &amp; pricing
-                          </Link>
-                          <Link
-                            href={`/pools/${model.activePool.slug}`}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-[var(--r-sm)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition-opacity hover:opacity-90"
-                          >
-                            <span>
-                              {model.activePool.state === "bidding" ? "View sealed bids" : "Join pool"}
-                            </span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        </>
-                      ) : (
-                        <>
-                          <span className="text-xs text-[var(--muted)]">No pool open yet</span>
-                          <Link
-                            href={`/cars/${model.slug}`}
-                            className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                          >
-                            <span>View model</span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        </>
-                      )}
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3.5">
+                      <button
+                        type="button"
+                        aria-pressed={isCompared}
+                        onClick={() => toggleCompare(model.slug, `${model.brandName} ${model.name}`)}
+                        className={`inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-[var(--r-sm)] border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                          isCompared
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--border)]"
+                        }`}
+                      >
+                        <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isCompared ? "Comparing" : "Compare"}</span>
+                      </button>
+
+                      <Link
+                        href={primaryHref}
+                        className="inline-flex min-h-11 sm:min-h-10 items-center gap-1 rounded-[var(--r-sm)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
+                      >
+                        <span>{primaryCtaLabel}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
                     </div>
                   </div>
                 </article>
@@ -424,11 +785,39 @@ export function BudgetExplorer({
             })}
           </div>
 
-          {compact && filtered.length > displayedModels.length ? (
+          {filtered.length > initialLimit ? (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setExpandedAll((prev) => !prev)}
+              >
+                {expandedAll ? (
+                  <>
+                    <span>Show fewer cars</span>
+                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    <span>Show all {filtered.length} cars in this budget</span>
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  </>
+                )}
+              </Button>
+              {compact ? (
+                <Button variant="ghost" asChild>
+                  <Link href={fullCatalogHref}>
+                    <span>Open full catalog filters</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : compact ? (
             <div className="flex justify-center pt-1">
-              <Button variant="secondary" asChild>
-                <Link href={exploreBudgetHref}>
-                  Explore all {filtered.length} matching models{" "}
+              <Button variant="ghost" asChild>
+                <Link href={fullCatalogHref}>
+                  <span>Open full catalog filters</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
@@ -436,6 +825,43 @@ export function BudgetExplorer({
           ) : null}
         </div>
       )}
+
+      {/* Floating Comparison Bar + Modal */}
+      {compareModels.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Selected cars for comparison"
+          className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 shadow-[var(--sh-2)]"
+        >
+          <span className="text-xs font-medium text-[var(--text)] tabular-nums">
+            {compareModels.length}/3 selected to compare
+          </span>
+          <Button type="button" size="sm" onClick={() => setCompareOpen(true)}>
+            <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Compare now</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setCompareSlugs([])}
+          >
+            Clear
+          </Button>
+        </div>
+      ) : null}
+
+      <CarCompareDrawer
+        models={compareModels}
+        cityName={cityName}
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        onRemove={(slug) => setCompareSlugs((prev) => prev.filter((s) => s !== slug))}
+        onClear={() => {
+          setCompareSlugs([]);
+          setCompareOpen(false);
+        }}
+      />
     </div>
   );
 }

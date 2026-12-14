@@ -28,7 +28,7 @@ export default function VerificationPolicyPage() {
         {
           heading: "Post-delivery verification & dispute triage",
           paragraphs: [
-            "Buyers upload delivery proof inside the portal to mark a cohort fulfilled. Reported fee discrepancies are triaged by ops within 48 hours and logged against dealership scorecards.",
+            "Buyers upload delivery proof inside the portal to mark a pool fulfilled. Reported fee discrepancies are triaged by ops within 48 hours and logged against dealership scorecards.",
           ],
         },
       ]}

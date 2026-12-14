@@ -17,7 +17,7 @@ const FAQ_SECTIONS = [
   {
     question: "How many buyers are needed before dealers submit sealed bids?",
     answer:
-      "Pools open with a minimum cohort threshold of 5 verified buyers per city pool. Once that threshold is met by the deadline, verified authorised dealerships in your region submit sealed, itemised bids over a 72-hour bidding window.",
+      "Pools open with a minimum pool threshold of 5 verified buyers per city pool. Once that threshold is met by the deadline, verified authorised dealerships in your region submit sealed, itemised bids over a 72-hour bidding window.",
   },
   {
     question: "Can I use my own bank loan, old-car exchange, or outside IRDAI insurance?",
@@ -27,7 +27,7 @@ const FAQ_SECTIONS = [
   {
     question: "Why don't you use WhatsApp groups like other group-buying platforms?",
     answer:
-      "Public WhatsApp groups expose your +91 mobile number to brokers, competing salespeople, and third-party lead scrapers. GroupDrive keeps cohorts anonymous inside our app (e.g., Buyer #4801 · Mumbai), offers an audited Q&A thread per pool, and sends 1:1 status updates solely from GroupDrive.",
+      "Public WhatsApp groups expose your +91 mobile number to brokers, competing salespeople, and third-party lead scrapers. GroupDrive keeps pools anonymous inside our app (e.g., Buyer #4801 · Mumbai), offers an audited Q&A thread per pool, and sends 1:1 status updates solely from GroupDrive.",
   },
   {
     question: "When does a dealership receive my name and mobile number?",

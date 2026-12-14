@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("home buyer journey", () => {
-  test("shows local car choices, a real pool, interactive workflow, and plain-language answers", async ({
+  test("shows the promise, a real price example, open pools and plain-language answers", async ({
     page,
   }, testInfo) => {
     const consoleErrors: string[] = [];
@@ -21,51 +21,30 @@ test.describe("home buyer journey", () => {
     await expect(homeLink).toHaveCSS("outline-style", "solid");
 
     if (testInfo.project.name === "desktop-1280") {
-      // Primary nav on home should NOT wrongly mark Explore Cars as active
-      await expect(page.getByRole("link", { name: "Explore Cars", exact: true })).not.toHaveAttribute(
+      // Primary nav on home should not mark Cars as active
+      await expect(page.getByRole("link", { name: "Cars", exact: true })).not.toHaveAttribute(
         "aria-current",
         "page"
       );
+      await expect(page.getByRole("link", { name: "For dealers", exact: true }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: "Find my car", exact: true }).first()).toBeVisible();
     }
 
-    await expect(
-      page.getByRole("heading", { name: "Choose your next car. Compare sealed bids." })
-    ).toBeVisible();
-    await expect(page.getByText("Mumbai Metropolitan Region", { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Explore cars", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "How GroupDrive works", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "View pool", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Buy your car together. Pay less." })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Find my car/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "How it works", exact: true }).first()).toBeVisible();
 
-    const heroPhotos = page.locator("figure img");
-    await expect(heroPhotos).toHaveCount(3);
-    await expect(heroPhotos.nth(1)).toHaveAttribute("alt", "Hyundai Creta");
-    await expect(heroPhotos.nth(2)).toHaveAttribute("alt", "Tata Motors Curvv.ev");
-    for (const image of await heroPhotos.all()) {
-      await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
-    }
+    // Hero price tag: real ledger example, honestly labelled, with a loaded photo
+    await expect(page.getByText("Pool's winning offer")).toBeVisible();
+    await expect(page.getByText(/Example from a reference pool/)).toBeVisible();
+    const heroPhoto = page.locator("figure img").first();
+    await expect.poll(() => heroPhoto.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
 
-    // Verify BrandShowcase opens Hyundai quick-view modal with full model list
-    await page.getByRole("button", { name: /Hyundai/i }).first().click();
-    const brandDialog = page.getByRole("dialog");
-    await expect(brandDialog).toBeVisible();
-    await expect(brandDialog.getByRole("heading", { name: "Hyundai", exact: true })).toBeVisible();
-    await expect(brandDialog.getByRole("link", { name: "Ioniq 5", exact: true })).toBeVisible();
-    await brandDialog.getByRole("button", { name: "Close dialog" }).click();
-    await expect(brandDialog).toHaveCount(0);
-
-    // Verify interactive 4-step switcher updates preview content
-    const step2Tab = page.getByRole("tab", { name: /Step 02/i });
-    await step2Tab.click();
-    await expect(step2Tab).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByText("Buyer #4801 · Mumbai")).toBeVisible();
-
-    // Verify startup overview & embedded OTP login section on landing page
-    await expect(
-      page.getByRole("heading", { name: /Why we built GroupDrive, how we make money/i })
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: /Sign in free/i })).toBeVisible();
-    await expect(page.getByLabel("Indian Mobile Number")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Send OTP" })).toBeVisible();
+    // Open pools and the itemised offer example
+    await expect(page.getByRole("heading", { name: "Pools you can join today" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "See all pools" })).toBeVisible();
+    await expect(page.getByText("What an offer looks like")).toBeVisible();
+    await expect(page.getByRole("table", { name: /Buying alone, in a WhatsApp group, or with GroupDrive/ })).toBeVisible();
 
     const firstQuestion = page.getByText("Do I buy the car from GroupDrive?", { exact: true });
     await firstQuestion.click();

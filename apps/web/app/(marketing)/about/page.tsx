@@ -14,13 +14,21 @@ export default async function AboutPage() {
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-12 px-4 py-10 sm:px-6">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+        <Link href="/" className="hover:text-[var(--text)] hover:underline">
+          Home
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="font-medium text-[var(--text)]">About</span>
+      </nav>
+
       <header className="max-w-3xl space-y-3 border-b border-[var(--border)] pb-6">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="accent">About GroupDrive · Cars Only</Badge>
           <Badge variant="neutral">{LAUNCH_MARKET_LABEL}</Badge>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight text-[var(--text)] sm:text-4xl">
-          Leveling Showroom Quotes Through Private Buyer Cohorts
+          Leveling Showroom Quotes Through Private Buyer Pools
         </h1>
         <p className="text-base leading-relaxed text-[var(--muted)]">
           Buying a new car alone leaves you negotiating blind on handling charges, insurance
@@ -41,7 +49,7 @@ export default async function AboutPage() {
           <p className="text-sm leading-relaxed text-[var(--muted)]">
             Early Indian group-buying experiments pushed dozens of prospective buyers into open
             WhatsApp groups—exposing personal numbers to brokers and turning negotiation into noisy
-            lead leakage. GroupDrive keeps every cohort inside an encrypted platform: dealers see
+            lead leakage. GroupDrive keeps every pool inside an encrypted platform: dealers see
             aggregate demand and trim counts only, never member names or contacts.
           </p>
           <ul className="space-y-2.5 text-sm text-[var(--text)]">
@@ -86,7 +94,7 @@ export default async function AboutPage() {
           </dl>
           <p className="border-t border-[var(--border)] pt-3 text-xs leading-relaxed text-[var(--muted)]">
             All metrics reflect the active Mumbai Metropolitan Region catalog and seeded pilot
-            cohorts. Dealerships pay a flat ₹3,000–₹5,000 success fee only upon verified car
+            pools. Dealerships pay a flat ₹3,000–₹5,000 success fee only upon verified car
             delivery.
           </p>
         </aside>
@@ -177,10 +185,16 @@ export default async function AboutPage() {
           <Link href="/dealer/apply">Apply as Authorised Dealer</Link>
         </Button>
         <Link
+          href="/contact"
+          className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-[var(--accent)] hover:underline"
+        >
+          Contact Team
+        </Link>
+        <Link
           href="/grievance"
           className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-[var(--muted)] hover:text-[var(--text)] hover:underline"
         >
-          Contact &amp; Grievance Officer
+          Grievance Officer
         </Link>
       </div>
     </div>

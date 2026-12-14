@@ -156,20 +156,13 @@ export async function requestOtpChallenge(
 }
 
 /**
- * Verifies 6-digit OTP and returns existing or newly registered `buyer` userId.
- * New registrations enforce DPDP consent recording and launch-market assignment.
+ * Shared 6-digit OTP challenge validation & single-use verification guard.
+ * Used by both +91 OTP sign-in and +91 phone-linking flows (`FR-001`).
  */
-export async function verifyOtpChallenge(
+export async function verifyPhoneChallengeCode(
   db: AppDb,
-  params: {
-    phoneInput: string;
-    code: string;
-    fullName?: string;
-    citySlug?: "mumbai";
-    email?: string;
-    ipAddress: string;
-  }
-): Promise<{ userId: string; isNewUser: boolean }> {
+  params: { phoneInput: string; code: string }
+): Promise<{ canonical: string; phoneHmac: string; challengeId: string }> {
   let canonical: string;
   try {
     canonical = normalizeIndianPhone(params.phoneInput);
@@ -232,6 +225,30 @@ export async function verifyOtpChallenge(
     throw new OtpAuthError("OTP_INVALID", "Incorrect 6-digit verification code.");
   }
 
+  return { canonical, phoneHmac, challengeId: challenge.id };
+}
+
+/**
+ * Verifies 6-digit OTP and returns existing or newly registered `buyer` userId.
+ * New registrations enforce DPDP consent recording and launch-market assignment.
+ */
+export async function verifyOtpChallenge(
+  db: AppDb,
+  params: {
+    phoneInput: string;
+    code: string;
+    fullName?: string;
+    citySlug?: "mumbai";
+    email?: string;
+    ipAddress: string;
+  }
+): Promise<{ userId: string; isNewUser: boolean }> {
+  const { canonical, phoneHmac, challengeId } = await verifyPhoneChallengeCode(db, {
+    phoneInput: params.phoneInput,
+    code: params.code,
+  });
+  const now = new Date();
+
   const existingUsers = await db
     .select({ id: schema.users.id, deletedAt: schema.users.deletedAt })
     .from(schema.users)
@@ -249,7 +266,7 @@ export async function verifyOtpChallenge(
     const consumed = await db
       .update(schema.otpChallenges)
       .set({ consumedAt: now })
-      .where(and(eq(schema.otpChallenges.id, challenge.id), isNull(schema.otpChallenges.consumedAt)))
+      .where(and(eq(schema.otpChallenges.id, challengeId), isNull(schema.otpChallenges.consumedAt)))
       .returning({ id: schema.otpChallenges.id });
     if (!consumed[0]) {
       throw new OtpAuthError("OTP_EXPIRED", "OTP has already been used. Request a fresh code.");
@@ -279,7 +296,7 @@ export async function verifyOtpChallenge(
     const consumed = await tx
       .update(schema.otpChallenges)
       .set({ consumedAt: now })
-      .where(and(eq(schema.otpChallenges.id, challenge.id), isNull(schema.otpChallenges.consumedAt)))
+      .where(and(eq(schema.otpChallenges.id, challengeId), isNull(schema.otpChallenges.consumedAt)))
       .returning({ id: schema.otpChallenges.id });
     if (!consumed[0]) {
       throw new OtpAuthError("OTP_EXPIRED", "OTP has already been used. Request a fresh code.");

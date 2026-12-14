@@ -17,6 +17,7 @@
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @convoy/web db:migrate",
-    "db:seed": "pnpm --filter @convoy/web db:seed"
+    "db:seed": "pnpm --filter @convoy/web db:seed",
+    "demo:snapshot": "pnpm --filter @convoy/web demo:snapshot"
   }
 }

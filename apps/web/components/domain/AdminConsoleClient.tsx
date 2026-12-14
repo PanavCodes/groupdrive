@@ -48,6 +48,32 @@ interface AdminProps {
     entityId: string | null;
     at: Date;
   }>;
+  inquiries: Array<{
+    id: string;
+    referenceCode: string;
+    name: string;
+    email: string;
+    phoneMasked: string | null;
+    topic: string;
+    citySlug: string;
+    message: string;
+    status: string;
+    adminNotes: string | null;
+    createdAt: Date;
+  }>;
+  waitlistSummary: Array<{
+    citySlug: string;
+    cityName: string;
+    totalSignups: number;
+  }>;
+  waitlistEntries: Array<{
+    id: string;
+    cityName: string;
+    contactChannel: string;
+    contactMasked: string;
+    preferredModel: string | null;
+    createdAt: Date;
+  }>;
 }
 
 export function AdminConsoleClient({
@@ -56,6 +82,9 @@ export function AdminConsoleClient({
   weights,
   honeytokens,
   auditEntries,
+  inquiries,
+  waitlistSummary,
+  waitlistEntries,
 }: AdminProps) {
   const router = useRouter();
   const { pushToast } = useToast();
@@ -91,6 +120,8 @@ export function AdminConsoleClient({
         <TabsList>
           <TabsTrigger value="pools">Pools ({pools.length})</TabsTrigger>
           <TabsTrigger value="dealers">Dealers ({dealers.length})</TabsTrigger>
+          <TabsTrigger value="inquiries">Inquiries ({inquiries.length})</TabsTrigger>
+          <TabsTrigger value="waitlist">Waitlist ({waitlistEntries.length})</TabsTrigger>
           <TabsTrigger value="weights">Ranking Weights</TabsTrigger>
           <TabsTrigger value="honeytokens">Honeytokens ({honeytokens.length})</TabsTrigger>
           <TabsTrigger value="audit">Audit Log ({auditEntries.length})</TabsTrigger>
@@ -238,6 +269,146 @@ export function AdminConsoleClient({
             ))}
           </TableBody>
         </Table>
+      </TabsContent>
+
+      <TabsContent value="inquiries">
+        {inquiries.length === 0 ? (
+          <p className="py-6 text-sm text-[var(--muted)]">No contact inquiries logged yet.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Ticket &amp; Topic</TableHead>
+                <TableHead>Sender</TableHead>
+                <TableHead>Message</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Triage</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {inquiries.map((inq) => (
+                <TableRow key={inq.id}>
+                  <TableCell>
+                    <p className="font-mono text-xs font-medium text-[var(--text)]">{inq.referenceCode}</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {inq.topic.replace("_", " ")} · {inq.citySlug}
+                    </p>
+                  </TableCell>
+                  <TableCell>
+                    <p className="font-medium text-sm">{inq.name}</p>
+                    <p className="text-xs text-[var(--muted)]">{inq.email}</p>
+                    {inq.phoneMasked ? (
+                      <p className="text-xs text-[var(--muted)] tabular-nums">{inq.phoneMasked}</p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="max-w-sm text-xs text-[var(--muted)]">{inq.message}</TableCell>
+                  <TableCell>
+                    <Badge
+                      variant={
+                        inq.status === "resolved"
+                          ? "success"
+                          : inq.status === "open"
+                            ? "warn"
+                            : inq.status === "spam"
+                              ? "danger"
+                              : "accent"
+                      }
+                    >
+                      {inq.status.toUpperCase()}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1.5">
+                      {inq.status === "open" ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            postAction(
+                              { action: "triage_inquiry", inquiryId: inq.id, status: "in_review" },
+                              `Marked ${inq.referenceCode} in review`
+                            )
+                          }
+                        >
+                          Review
+                        </Button>
+                      ) : null}
+                      {inq.status !== "resolved" ? (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            postAction(
+                              { action: "triage_inquiry", inquiryId: inq.id, status: "resolved" },
+                              `Resolved ${inq.referenceCode}`
+                            )
+                          }
+                        >
+                          Resolve
+                        </Button>
+                      ) : null}
+                      {inq.status !== "spam" ? (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() =>
+                            postAction(
+                              { action: "triage_inquiry", inquiryId: inq.id, status: "spam" },
+                              `Marked ${inq.referenceCode} spam`
+                            )
+                          }
+                        >
+                          Spam
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </TabsContent>
+
+      <TabsContent value="waitlist">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {waitlistSummary.map((city) => (
+              <Card key={city.citySlug}>
+                <CardContent className="p-4">
+                  <p className="text-xs font-medium text-[var(--muted)]">{city.cityName}</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--text)]">
+                    {city.totalSignups}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>City</TableHead>
+                <TableHead>Channel</TableHead>
+                <TableHead>Masked Contact</TableHead>
+                <TableHead>Preferred Model</TableHead>
+                <TableHead>Opt-in Date</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="text-xs tabular-nums">
+              {waitlistEntries.map((entry) => (
+                <TableRow key={entry.id}>
+                  <TableCell className="font-medium text-sm">{entry.cityName}</TableCell>
+                  <TableCell>{entry.contactChannel}</TableCell>
+                  <TableCell>{entry.contactMasked}</TableCell>
+                  <TableCell className="text-[var(--muted)]">{entry.preferredModel ?? "-"}</TableCell>
+                  <TableCell>{new Date(entry.createdAt).toLocaleDateString("en-IN")}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </TabsContent>
 
       <TabsContent value="weights">

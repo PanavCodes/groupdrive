@@ -393,5 +393,130 @@ describe("Postgres RLS & Privacy Boundary Integration Tests", () => {
       actorId: IDS.adminUser,
     });
     expect(alert?.dealerId).toBe(IDS.dealerA);
+
+    // Contact inquiries & city waitlist are STRICTLY admin-only (anon/buyer/dealer see ZERO rows)
+    await db.insert(schema.contactInquiries).values({
+      referenceCode: "CD-INQ-RLS001",
+      name: "Test Citizen",
+      email: "citizen@example.in",
+      phoneEncrypted: encryptPhone("+919820777777"),
+      phoneHmac: hashPhoneForLookup("+919820777777"),
+      phoneMasked: "+91••••••7777",
+      topic: "buyer_support",
+      citySlug: "mumbai",
+      message: "Need clarity on sealed bid fees before joining Nexon pool.",
+      ipHash: "test-ip-hash-1",
+    });
+
+    await db.insert(schema.cityWaitlist).values({
+      citySlug: "pune",
+      cityName: "Pune",
+      contactChannel: "email",
+      email: "pune.buyer@example.in",
+      contactHash: "test-waitlist-hash-1",
+      contactMasked: "pu***@example.in",
+      preferredModel: "Tata Nexon",
+      ipHash: "test-ip-hash-1",
+    });
+
+    const anonInquiries = await withRlsContext(db, { role: "anon" }, (tx) =>
+      tx.select().from(schema.contactInquiries)
+    );
+    expect(anonInquiries).toHaveLength(0);
+
+    const buyerInquiries = await withRlsContext(
+      db,
+      { role: "buyer", userId: IDS.buyerA },
+      (tx) => tx.select().from(schema.contactInquiries)
+    );
+    expect(buyerInquiries).toHaveLength(0);
+
+    const dealerInquiries = await withRlsContext(
+      db,
+      { role: "dealer", userId: IDS.dealerUserA, dealerId: IDS.dealerA },
+      (tx) => tx.select().from(schema.contactInquiries)
+    );
+    expect(dealerInquiries).toHaveLength(0);
+
+    const anonWaitlist = await withRlsContext(db, { role: "anon" }, (tx) =>
+      tx.select().from(schema.cityWaitlist)
+    );
+    expect(anonWaitlist).toHaveLength(0);
+
+    const dealerWaitlist = await withRlsContext(
+      db,
+      { role: "dealer", userId: IDS.dealerUserA, dealerId: IDS.dealerA },
+      (tx) => tx.select().from(schema.cityWaitlist)
+    );
+    expect(dealerWaitlist).toHaveLength(0);
+
+    const adminInquiries = await withRlsContext(
+      db,
+      { role: "admin", userId: IDS.adminUser },
+      (tx) => tx.select().from(schema.contactInquiries)
+    );
+    expect(adminInquiries).toHaveLength(1);
+    expect(adminInquiries[0]?.referenceCode).toBe("CD-INQ-RLS001");
+
+    const adminWaitlist = await withRlsContext(
+      db,
+      { role: "admin", userId: IDS.adminUser },
+      (tx) => tx.select().from(schema.cityWaitlist)
+    );
+    expect(adminWaitlist).toHaveLength(1);
+
+    // auth_credentials (password_hash), auth_tokens & auth_attempts stay strictly isolated
+    await db.insert(schema.authCredentials).values({
+      userId: IDS.buyerA,
+      passwordHash: "scrypt$131072$8$1$00112233$aabbccdd",
+    });
+    await db.insert(schema.authIdentities).values([
+      {
+        userId: IDS.buyerA,
+        provider: "email_password",
+        subject: "buyer.a@example.in",
+        email: "buyer.a@example.in",
+        verifiedAt: new Date(),
+      },
+      {
+        userId: IDS.buyerB,
+        provider: "google",
+        subject: "google-sub-buyer-b",
+        email: "buyer.b@example.in",
+        verifiedAt: new Date(),
+      },
+    ]);
+    await db.insert(schema.authTokens).values({
+      userId: IDS.buyerA,
+      purpose: "password_reset",
+      tokenHash: "deadbeef_token_hash",
+      expiresAt: new Date(Date.now() + 900_000),
+      ipHash: "test-ip-hash",
+    });
+
+    for (const ctx of [
+      { role: "anon" as const },
+      { role: "buyer" as const, userId: IDS.buyerA },
+      { role: "dealer" as const, userId: IDS.dealerUserA, dealerId: IDS.dealerA },
+      { role: "admin" as const, userId: IDS.adminUser },
+    ]) {
+      await expect(
+        withRlsContext(db, ctx, (tx) => tx.select().from(schema.authCredentials))
+      ).rejects.toThrow();
+    }
+
+    const buyerIdentities = await withRlsContext(
+      db,
+      { role: "buyer", userId: IDS.buyerA },
+      (tx) => tx.select().from(schema.authIdentities)
+    );
+    expect(buyerIdentities.map((i) => i.subject)).toEqual(["buyer.a@example.in"]);
+
+    const buyerTokens = await withRlsContext(
+      db,
+      { role: "buyer", userId: IDS.buyerA },
+      (tx) => tx.select().from(schema.authTokens)
+    );
+    expect(buyerTokens).toHaveLength(0);
   });
 });

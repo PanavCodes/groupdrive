@@ -4,7 +4,12 @@ import dotenv from "dotenv";
 import { sql } from "drizzle-orm";
 import { closeAllDbClients, ensureMigrated, getDb, schema } from "../apps/web/lib/db/client";
 import {
+  prepareOptionalContactPhone,
+  prepareWaitlistContact,
+} from "../apps/web/lib/privacy/contact";
+import {
   encryptPhone,
+  hashDeterministicToken,
   hashPhoneForLookup,
   toPublicDisplayName,
 } from "../apps/web/lib/privacy/crypto";
@@ -59,6 +64,12 @@ async function seed(): Promise<void> {
   // Clear existing seed data cleanly in FK order for idempotent seeding
   await db.execute(sql`
     TRUNCATE TABLE
+      auth_attempts,
+      auth_tokens,
+      auth_identities,
+      auth_credentials,
+      contact_inquiries,
+      city_waitlist,
       call_sessions,
       contact_reveals,
       consents,
@@ -1257,6 +1268,37 @@ async function seed(): Promise<void> {
       fulfilledMonth: "2026-11 (Demo Benchmark)",
     },
   ]);
+
+  const sampleContactPhone = prepareOptionalContactPhone("+919820001122");
+  await db.insert(schema.contactInquiries).values({
+    referenceCode: "CD-INQ-SEED01",
+    name: "Ananya Kulkarni",
+    email: "ananya.k@example.in",
+    phoneEncrypted: sampleContactPhone.phoneEncrypted,
+    phoneHmac: sampleContactPhone.phoneHmac,
+    phoneMasked: sampleContactPhone.phoneMasked,
+    topic: "dealer_partnership",
+    citySlug: "mumbai",
+    message: "Authorised Mumbai West dealership interested in onboarding for Creta and Seltos sealed-bid cohorts.",
+    status: "open",
+    ipHash: hashDeterministicToken("seed-contact-1"),
+  });
+
+  const sampleWaitlist = prepareWaitlistContact({
+    contactChannel: "email",
+    email: "pune.launch.interest@example.in",
+  });
+  await db.insert(schema.cityWaitlist).values({
+    citySlug: "pune",
+    cityName: "Pune",
+    contactChannel: sampleWaitlist.contactChannel,
+    email: sampleWaitlist.email,
+    phoneEncrypted: sampleWaitlist.phoneEncrypted,
+    contactHash: sampleWaitlist.contactHash,
+    contactMasked: sampleWaitlist.contactMasked,
+    preferredModel: "Tata Nexon",
+    ipHash: hashDeterministicToken("seed-waitlist-1"),
+  });
 
   await db.insert(schema.auditLog).values({
     actorId: SEED_IDS.adminUser,

@@ -65,3 +65,22 @@ Lesson from history: low-ticket group buying struggled on trust and logistics; h
 
 ## I. WhatsApp-group risk observed across competitors
 Competitors that route buyers to WhatsApp groups expose member numbers to all members. Our answer is in docs/14.
+
+## J. Live teardown, 2026-12-14
+Read manually from public pages (no scraping, nothing copied). Figures are what each site showed on the day; recheck before quoting them anywhere.
+
+| Site | Discounts shown | People per pool | Notes |
+|---|---|---|---|
+| CarTogether (Delhi NCR) | None. States no discount is guaranteed until a dealer offer is published. | 1 active group: VinFast VF 6, 1 of 4 buyers (25%). Groups may target 2 to 50 buyers. | Counters: 1 group, 1 verified buyer, 5 dealers, 6 cities. Strong savings calculator (cash vs non-cash benefits, on-road table, EMI). Labels ICE brands as "Electric". |
+| Groupify (Ahmedabad live) | No figures; "pre-negotiated" and "perks" claims only. | No member counts; every card says "Group forming". FAQ: 3 to 5 buyers is enough. | WhatsApp-group flow after 4-digit OTP. Data errors: Swift "₹10.0L – ₹0", many "0 variants", blank explorer counters. |
+| HiveKaro | "Best prices" only, no numbers. | None shown; "thousands" claim with no counter. | Anonymous buyer IDs and blind quotes, explained well. Dead dealer footer links, © 2024, buyer dashboard URL showed the contact page. |
+| HiveBuying (cars section) | "Up to" with no base price: Nexon 12%, Scorpio N 10%, Thar 8%, Baleno 8%. | Target 25 for every car. Joined: Scorpio N 12, Nexon 3, Thar 1, Baleno 0. "Active groups: 7", "Bought together: 67". | Counts do not reconcile. Car testimonials are for a scooter and a laptop. Groups page is behind login. |
+| BuyersGroup | Not assessable; page nearly blank. | Not assessable. | Possibly JS-only or a placeholder. |
+| Carwow (UK reference) | Average saving off list price per model, £1,706 to £3,946, recalculated daily, with a footnote explaining the method. | Not a group site. | Budget chips, per-card average saving, prominent review rating. |
+
+### What this means for us
+1. **Nobody publishes a verified discount from a completed deal.** The only hard numbers are unbacked "up to" claims. We keep the rule: no promised discounts. We show real examples (savings ledger, clearly labelled) and live counts instead.
+2. **Pools are tiny or invisible everywhere.** Showing honest live counts is itself a trust signal. Home now shows "N active pools · M buyers in them right now" from the database (shipped 2026-12-14).
+3. **Data quality is a competitor weakness.** Never ship a card with a ₹0 price, "0 variants" or an empty counter. Hide the field or show a real empty state (CLAUDE.md rule 7).
+4. **Worth adapting (pattern only):** Carwow-style method footnotes on any saving figure; CarTogether's split of cash saving vs free extras in the offer comparison. Both need a PRD check before building.
+5. **Already ahead:** budget chips plus slider, per-pool progress with "X more for dealer bids", itemised offers, no WhatsApp groups.

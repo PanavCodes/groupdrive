@@ -1,4 +1,4 @@
-# CLAUDE.md — Agent rules for Convoy
+# CLAUDE.md — Agent rules for GroupDrive (repo codename: Convoy)
 
 ## Product in one line
 Group car buying marketplace for India. Buyers pool around a model+city, verified dealers submit sealed bids, best on-road price wins. Cars only. Buyer free; dealer pays success fee.

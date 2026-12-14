@@ -1,62 +1,86 @@
 import Link from "next/link";
 import { BrandLogo } from "./BrandLogo";
 
-const FOOTER_LINK_CLASS = "inline-flex min-h-[28px] items-center py-0.5 hover:text-[var(--text)]";
+const FOOTER_LINK_CLASS =
+  "inline-flex min-h-8 items-center text-[var(--muted)] transition-colors hover:text-[var(--text)]";
+
+const FOOTER_COLUMNS = [
+  {
+    title: "Buy a car",
+    links: [
+      { href: "/cars", label: "Search by budget" },
+      { href: "/pools", label: "Open pools" },
+      { href: "/how-it-works", label: "How it works" },
+      { href: "/guides/on-road-price", label: "On-road price explained" },
+      { href: "/faq", label: "FAQ" },
+    ],
+  },
+  {
+    title: "Dealers",
+    links: [
+      { href: "/for-dealers", label: "Why bid on GroupDrive" },
+      { href: "/dealer/apply", label: "Apply as a dealer" },
+      { href: "/dealer", label: "Dealer portal" },
+      { href: "/pricing-model", label: "How we make money" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { href: "/about", label: "About" },
+      { href: "/contact", label: "Contact" },
+      { href: "/trust", label: "Privacy & trust" },
+      { href: "/verification", label: "Dealer verification" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { href: "/privacy", label: "Privacy notice" },
+      { href: "/terms", label: "Terms" },
+      { href: "/grievance", label: "Grievance officer" },
+      { href: "/image-credits", label: "Image credits" },
+    ],
+  },
+] as const;
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--muted)]">
-      <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
+    <footer className="border-t border-[var(--border)] bg-[var(--surface-subtle)] text-sm">
+      <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6">
+        <div className="grid gap-10 lg:grid-cols-[1.2fr_repeat(4,1fr)]">
+          <div className="max-w-xs space-y-3">
             <BrandLogo compact />
-            <p className="mt-3 text-xs leading-relaxed">
-              Group new-car buying across Mumbai, Navi Mumbai, Thane and nearby suburbs. Buyers pay ₹0; verified authorised dealers pay a fixed success fee on delivery.
-            </p>
-            <p className="mt-3 text-xs">
-              We are a lead and group-aggregation marketplace, never a vehicle seller or escrow holder.
+            <p className="text-sm leading-relaxed text-[var(--muted)]">
+              Buy a new car together with other buyers in Mumbai. Dealers compete with itemised
+              offers. You pay nothing to us.
             </p>
           </div>
 
-          <div>
-            <p className="font-semibold text-[var(--text)]">Buyers</p>
-            <ul className="mt-2 space-y-1 text-xs">
-              <li><Link href="/cars" className={FOOTER_LINK_CLASS}>On-Road Budget Search</Link></li>
-              <li><Link href="/pools" className={FOOTER_LINK_CLASS}>Open Buyer Pools</Link></li>
-              <li><Link href="/how-it-works" className={FOOTER_LINK_CLASS}>How Pooling Works</Link></li>
-              <li><Link href="/guides/on-road-price" className={FOOTER_LINK_CLASS}>RTO, TCS &amp; Insurance Guide</Link></li>
-              <li><Link href="/faq" className={FOOTER_LINK_CLASS}>FAQ</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <p className="font-semibold text-[var(--text)]">Dealers</p>
-            <ul className="mt-2 space-y-1 text-xs">
-              <li><Link href="/for-dealers" className={FOOTER_LINK_CLASS}>Why Bid on GroupDrive</Link></li>
-              <li><Link href="/dealer/apply" className={FOOTER_LINK_CLASS}>Apply as Authorised Dealer</Link></li>
-              <li><Link href="/dealer" className={FOOTER_LINK_CLASS}>Dealer Portal</Link></li>
-              <li><Link href="/pricing-model" className={FOOTER_LINK_CLASS}>How We Make Money</Link></li>
-            </ul>
-          </div>
-
-          <div>
-            <p className="font-semibold text-[var(--text)]">Trust &amp; DPDP Compliance</p>
-            <ul className="mt-2 space-y-1 text-xs">
-              <li><Link href="/about" className={FOOTER_LINK_CLASS}>About GroupDrive</Link></li>
-              <li><Link href="/trust" className={FOOTER_LINK_CLASS}>Trust &amp; Safety</Link></li>
-              <li><Link href="/verification" className={FOOTER_LINK_CLASS}>Verification Policy</Link></li>
-              <li><Link href="/privacy" className={FOOTER_LINK_CLASS}>Privacy Notice (DPDP 2023)</Link></li>
-              <li><Link href="/terms" className={FOOTER_LINK_CLASS}>Terms (Draft for Legal Review)</Link></li>
-              <li><Link href="/grievance" className={FOOTER_LINK_CLASS}>Grievance Officer</Link></li>
-              <li><Link href="/styleguide" className={FOOTER_LINK_CLASS}>Design System &amp; Styleguide</Link></li>
-              <li><Link href="/image-credits" className={FOOTER_LINK_CLASS}>Catalog Visuals &amp; Credits</Link></li>
-            </ul>
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:col-span-4">
+            {FOOTER_COLUMNS.map((column) => (
+              <div key={column.title}>
+                <p className="font-semibold text-[var(--text)]">{column.title}</p>
+                <ul className="mt-3 space-y-1">
+                  {column.links.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} className={FOOTER_LINK_CLASS}>
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col gap-2 border-t border-[var(--border)] pt-6 text-xs sm:flex-row sm:items-center sm:justify-between">
-          <p>GroupDrive Marketplace Pilot · Mumbai Metropolitan Region · Buyer contact shared only with explicit consent.</p>
-          <p>Reference OEM &amp; state tax figures shown are indicative estimates until winning dealer bid snapshot.</p>
+        <div className="mt-10 flex flex-col gap-2 border-t border-[var(--border)] pt-6 text-xs text-[var(--muted)] sm:flex-row sm:items-center sm:justify-between">
+          <p>© 2026 GroupDrive · Mumbai Metropolitan Region pilot</p>
+          <p>
+            We connect buyers with authorised dealers. We never sell cars or hold your money.
+            Prices shown are estimates until a dealer makes an offer.
+          </p>
         </div>
       </div>
     </footer>

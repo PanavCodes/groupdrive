@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getServerDb, schema, withRlsContext } from "@/lib/db";
+import { getAccountSecuritySummary } from "@/lib/auth/credentials";
 import type { SessionPayload } from "@/lib/auth/session";
 import { estimateOnRoadPrice, compareBidToFairEstimate, type FuelType } from "@/lib/domain/pricing";
 import { rankBids, type RankingWeights, type RankedBid } from "@/lib/domain/ranking";
@@ -583,11 +584,14 @@ export async function getBuyerDashboardData(userId: string) {
       .orderBy(desc(schema.deletionRequests.createdAt))
   );
 
+  const securitySummary = await getAccountSecuritySummary(db, userId);
+
   return {
     memberships,
     preferences: prefsRows[0] ?? { whatsappOptIn: true, smsOptIn: true, emailOptIn: false },
     recentConsents,
     referralCount: referralRows[0]?.count ?? 0,
     deletionRequests: deletionReqs,
+    securitySummary,
   };
 }

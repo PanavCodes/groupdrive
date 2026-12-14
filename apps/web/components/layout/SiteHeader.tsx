@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "./BrandLogo";
+import { HeaderLogoutButton } from "./HeaderLogoutButton";
 import { MobileNavSheet } from "./MobileNavSheet";
 import { PrimaryNav } from "./PrimaryNav";
 import { ThemeToggle } from "./ThemeToggle";
@@ -12,10 +13,18 @@ export interface HeaderSessionInfo {
 }
 
 export function SiteHeader({ session }: { session: HeaderSessionInfo | null }) {
+  const dashboardHref = session
+    ? session.role === "admin"
+      ? "/admin"
+      : session.role === "dealer"
+        ? "/dealer"
+        : "/dashboard"
+    : null;
+
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-7">
+    <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="flex items-center gap-8">
           <Link
             href="/"
             aria-label="GroupDrive home"
@@ -27,44 +36,32 @@ export function SiteHeader({ session }: { session: HeaderSessionInfo | null }) {
           <PrimaryNav />
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span
-            className="hidden xl:inline-flex items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text)]"
-            title="Live launch pilot region"
+            className="hidden xl:inline-flex items-center gap-1.5 px-2 text-xs font-medium text-[var(--muted)]"
+            title="GroupDrive is live in the Mumbai Metropolitan Region"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-            Mumbai MMR
+            Live in Mumbai
           </span>
           <ThemeToggle />
-          {session ? (
-            <Button variant="secondary" size="sm" asChild>
-              <Link
-                href={
-                  session.role === "admin"
-                    ? "/admin"
-                    : session.role === "dealer"
-                      ? "/dealer"
-                      : "/dashboard"
-                }
-              >
-                {session.publicDisplayName}
-              </Link>
-            </Button>
+          {session && dashboardHref ? (
+            <div className="hidden sm:flex items-center gap-1.5">
+              <Button variant="secondary" size="sm" asChild>
+                <Link href={dashboardHref}>{session.publicDisplayName}</Link>
+              </Button>
+              <HeaderLogoutButton />
+            </div>
           ) : (
-            <Button size="sm" asChild>
+            <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
               <Link href="/login">Sign in</Link>
             </Button>
           )}
+          <Button size="sm" asChild className="hidden md:inline-flex">
+            <Link href="/cars">Find my car</Link>
+          </Button>
           <MobileNavSheet
-            dashboardHref={
-              session
-                ? session.role === "admin"
-                  ? "/admin"
-                  : session.role === "dealer"
-                    ? "/dealer"
-                    : "/dashboard"
-                : null
-            }
+            dashboardHref={dashboardHref}
             dashboardLabel={session?.publicDisplayName ?? null}
           />
         </div>

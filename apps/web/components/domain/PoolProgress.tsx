@@ -13,29 +13,26 @@ export function PoolProgress({
   const percent = Math.round((memberCount / scaleMax) * 100);
   const minMarkerPercent = Math.round((minSize / scaleMax) * 100);
   const minMet = memberCount >= minSize;
+  const needed = Math.max(0, minSize - memberCount);
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-xs tabular-nums">
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
         <span className="font-medium text-[var(--text)]">
-          {memberCount} / {targetSize} buyers joined
+          {memberCount} of {targetSize} buyers
         </span>
         <span className={minMet ? "font-medium text-[var(--accent)]" : "text-[var(--muted)]"}>
-          {minMet ? `Min ${minSize} met · Bidding ready` : `${Math.max(0, minSize - memberCount)} more to unlock dealer bids`}
+          {minMet ? "Enough for dealer bids" : `${needed} more for dealer bids`}
         </span>
       </div>
-      <div className="relative pt-1">
+      <div className="relative">
         <Progress value={percent} label={`${memberCount} of ${targetSize} buyers joined`} />
         <div
           aria-hidden="true"
-          title={`Minimum threshold: ${minSize} buyers`}
-          className="absolute top-0.5 h-3.5 w-0.5 bg-[var(--text)]"
+          title={`Dealers start bidding at ${minSize} buyers`}
+          className="absolute -top-0.5 h-3 w-0.5 rounded-full bg-[var(--text)]"
           style={{ left: `calc(${Math.min(98, Math.max(2, minMarkerPercent))}% - 1px)` }}
         />
-      </div>
-      <div className="flex justify-between text-[11px] text-[var(--muted)] tabular-nums">
-        <span>Min threshold: {minSize}</span>
-        <span>Target: {targetSize}</span>
       </div>
     </div>
   );

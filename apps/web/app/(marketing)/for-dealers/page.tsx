@@ -1,36 +1,46 @@
 import { EditorialPage } from "@/components/layout/EditorialPage";
 
+export const metadata = { title: "For dealers" };
+
 export default function ForDealersPage() {
   return (
     <EditorialPage
-      eyebrow="For Authorised Showrooms · Mumbai Metropolitan Region"
-      title="Close Volume Cohorts Without Per-Lead Spend"
-      lead="Respond to pre-verified city buyer pools with one sealed quote, and pay a flat success fee only when cars are delivered."
+      eyebrow="For authorised dealers · Mumbai"
+      title="Sell more cars without paying for leads"
+      lead="See real buyers who have already chosen a model in your city. Send one sealed offer for the whole pool. Pay a fixed fee only when a car is delivered."
       sections={[
         {
-          heading: "What dealers receive before bidding",
+          heading: "What you see before you bid",
           paragraphs: [
-            "Once approved via GSTIN and OEM authorisation checks, you see open and bidding pools only in your city and represented brands. Each pool exposes verified buyer counts, preferred trim mix, colour trends, and trade-in/finance interest without exposing member identities prematurely.",
+            "Once we verify your GSTIN and brand authorisation, you see open pools for your brands in your city. For each pool: how many verified buyers have joined, which variants and colours they want, and how many want an exchange or a loan quote.",
+            "You do not see buyer names or numbers at this stage, and neither does anyone else.",
           ],
         },
         {
-          heading: "Sealed bidding rules",
+          heading: "How bidding works",
           paragraphs: [
-            "Competing showrooms never see your bid pricing during the bidding window. You can submit monotonic volume discount tiers (such as 3+, 5+, and 10+ buyers), update terms before the 72-hour deadline closes, and win on total value.",
+            "You get 72 hours to send one offer. Other dealers cannot see your price, and you cannot see theirs. You can edit your offer until bidding closes.",
           ],
           bullets: [
-            "Clear itemisation across Ex-Showroom, RTO, Insurance, TCS, Handling, FASTag, and accessories.",
-            "Mandatory no-hidden-charges attestation protects reputable showrooms from race-to-the-bottom bait-and-switch competitors.",
+            "Offer bigger discounts for bigger pools (for example 5+, 10+ and 20+ buyers).",
+            "Itemise every line: ex-showroom, RTO, insurance, TCS, handling, FASTag and accessories.",
+            "Confirm there are no other mandatory charges. This keeps the comparison fair for honest dealers.",
           ],
         },
         {
-          heading: "Contact & compliance",
+          heading: "When you win",
           paragraphs: [
-            "Only buyers who explicitly confirm your awarded quote and grant per-dealer DPDP consent unlock inside your portal — either via GroupDrive's masked call bridge or direct callback. Automated canary honeytokens guard against unauthorized data export.",
+            "Buyers who accept your offer and agree to share their details appear in your portal, one at a time. You can call them through our masked number or directly if they allow it. Bulk export is not available, and every contact is logged.",
+          ],
+        },
+        {
+          heading: "What it costs",
+          paragraphs: [
+            "Nothing to join or to bid. You pay a fixed fee for each car delivered through GroupDrive, invoiced monthly.",
           ],
         },
       ]}
-      cta={{ label: "Apply as Authorised Dealer", href: "/dealer/apply" }}
+      cta={{ label: "Apply as a dealer", href: "/dealer/apply" }}
     />
   );
 }

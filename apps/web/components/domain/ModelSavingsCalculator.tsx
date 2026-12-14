@@ -10,9 +10,9 @@ import { formatInrExact, formatInrShort } from "@/lib/money/inr";
 import type { CatalogVariantView } from "@/lib/queries/catalog";
 
 const GROUP_TIER_OPTIONS = [
-  { id: "tier5", label: "5+ Buyers (Min Pool)", bps: 220 },
-  { id: "tier10", label: "10+ Buyers (Target)", bps: 320 },
-  { id: "tier15", label: "15+ Buyers (Month-End)", bps: 420 },
+  { id: "tier5", label: "5 buyers", bps: 220 },
+  { id: "tier10", label: "10 buyers", bps: 320 },
+  { id: "tier15", label: "15+ buyers", bps: 420 },
 ] as const;
 
 /**
@@ -54,13 +54,13 @@ export function ModelSavingsCalculator({
           <div className="flex items-center gap-2">
             <Calculator className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
             <CardTitle className="text-lg">
-              {cityName} On-Road &amp; Pooled Range Estimator
+              Estimate your price
             </CardTitle>
           </div>
-          <Badge variant="neutral">Illustrative Range · Not a Quote</Badge>
+          <Badge variant="neutral">Estimate, not a quote</Badge>
         </div>
         <p className="text-xs text-[var(--muted)]">
-          Inspect how Maharashtra taxes stack on your trim and model a conservative pooled savings target before joining.
+          See how {cityName} taxes add up for each variant, and what a group price could look like for different pool sizes.
         </p>
       </CardHeader>
 
@@ -83,7 +83,7 @@ export function ModelSavingsCalculator({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Pool Volume Tier</Label>
+            <Label>Pool size</Label>
             <div className="flex flex-wrap gap-1.5">
               {GROUP_TIER_OPTIONS.map((opt) => (
                 <button
@@ -106,8 +106,8 @@ export function ModelSavingsCalculator({
         {/* Clean visual Ex-Showroom vs Statutory Taxes split bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs tabular-nums text-[var(--muted)]">
-            <span>Ex-Showroom ({exPct}%): {formatInrExact(variant.exShowroomPaise)}</span>
-            <span>RTO + Ins. + TCS ({taxPct}%): {formatInrExact(taxSum)}</span>
+            <span>Showroom price ({exPct}%): {formatInrExact(variant.exShowroomPaise)}</span>
+            <span>Tax, insurance and TCS ({taxPct}%): {formatInrExact(taxSum)}</span>
           </div>
           <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)] border border-[var(--border)]">
             <div className="bg-[var(--accent)]" style={{ width: `${exPct}%` }} />
@@ -121,24 +121,24 @@ export function ModelSavingsCalculator({
             onChange={(e) => setSelfInsureSavings(e.target.checked)}
             className="h-4 w-4 accent-[var(--accent)]"
           />
-          <span>Compare self-arranged zero-dep insurance option (optional — zero forced dealer tie-in)</span>
+          <span>I will arrange my own insurance (you are never forced to buy the dealer&apos;s)</span>
         </label>
 
         <div className="grid gap-3 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-subtle)] p-4 sm:grid-cols-3 tabular-nums">
           <div>
-            <p className="text-[11px] text-[var(--muted)]">Est. Standard On-Road</p>
+            <p className="text-[11px] text-[var(--muted)]">Usual on-road price</p>
             <p className="mt-0.5 text-base font-semibold text-[var(--text)]">
               {formatInrExact(variant.estimatedOnRoadPaise)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[var(--muted)]">Illustrative Group Target</p>
+            <p className="text-[11px] text-[var(--muted)]">Example group price</p>
             <p className="mt-0.5 text-base font-semibold text-[var(--accent)]">
               {formatInrExact(illustrativeTargetOnRoadPaise)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[var(--muted)]">Potential Delta Range</p>
+            <p className="text-[11px] text-[var(--muted)]">Possible saving</p>
             <p className="mt-0.5 text-base font-semibold text-[var(--accent)]">
               -{formatInrExact(totalIllustrativeDeltaPaise)}
             </p>

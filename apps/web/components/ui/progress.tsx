@@ -16,7 +16,7 @@ export const Progress = React.forwardRef<React.ComponentRef<typeof ProgressPrimi
         aria-label={label}
         value={clamped}
         className={cn(
-          "relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)] border border-[var(--border)]",
+          "relative h-2 w-full overflow-hidden rounded-full bg-[var(--border)]",
           className
         )}
         {...props}

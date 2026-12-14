@@ -41,6 +41,9 @@ export default async function AdminPage() {
         weights={data.weights}
         honeytokens={data.honeytokens}
         auditEntries={data.auditEntries}
+        inquiries={data.inquiries}
+        waitlistSummary={data.waitlistSummary}
+        waitlistEntries={data.waitlistEntries}
       />
     </div>
   );

@@ -54,8 +54,8 @@ export function BrandLogo({
         </svg>
       </span>
       {showWordmark ? (
-        <span className="font-[family-name:var(--font-instrument-sans)] text-[17px] font-semibold tracking-[-0.025em] text-[var(--text)]">
-          Group<span className="text-[var(--accent)]">Drive</span>
+        <span className="font-[family-name:var(--font-display)] text-[17px] font-semibold tracking-[-0.025em] text-[var(--text)]">
+          GroupDrive
         </span>
       ) : null}
     </span>

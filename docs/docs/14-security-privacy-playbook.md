@@ -36,7 +36,8 @@ Result: buyers get harassed, platform loses the deal, legal exposure under DPDP 
 - Optionally watermark exported PDFs/offer letters per user.
 
 ## 4. Application security (OWASP ASVS L1 baseline)
-- AuthN: OTP with rate limits (per number, per IP, per device), short expiry, lockouts, no OTP in logs, SIM-swap aware (re-verify on sensitive actions), admin/dealer 2FA (TOTP).
+- AuthN: +91 OTP with rate limits (per number, per IP, per device), short expiry, lockouts, no OTP in logs, SIM-swap aware (re-verify on sensitive actions), mandatory OTP+TOTP 2FA path for admin/dealer (zero password-only or Google-only admin/dealer login). Optional secondary buyer Password auth uses `scrypt` (`N=2^17, r=8, p=1`, per-user salt, min 10 chars, HIBP k-anonymity breached-password rejection), verified email tokens, short-lived single-use reset tokens revoking all sessions, uniform anti-enumeration errors, and isolated `auth_credentials` RLS/CI guard.
+- Google OAuth 2.0: PKCE, `state`, `nonce`, full ID token (`iss`, `aud`, `exp`, `email_verified=true`) verification via vetted library (`arctic` + `jose`), lookup strictly by `(provider, subject)` in `auth_identities` without auto-merging onto phone accounts; verified `+91` OTP linking required before pool join/create/confirm.
 - AuthZ: RBAC + RLS on every table; server-side checks, never trust client role; IDOR tests for every endpoint.
 - Input: Zod on every route/action; parameterised queries only; output encoding; file type/size checks; antivirus scan for uploads (ClamAV/provider).
 - Sessions: httpOnly, Secure, SameSite=Lax cookies; short-lived JWT + refresh rotation; logout everywhere.
@@ -73,6 +74,8 @@ Result: buyers get harassed, platform loses the deal, legal exposure under DPDP 
 | Elevation | Buyer reads dealer data | RLS + tests |
 | Fraud | Bait-and-switch, side deals | Itemised snapshots, verification, penalties |
 | SMS pumping fraud | Bots trigger paid OTPs | Captcha before OTP, country allow-list (+91 only), daily spend caps |
+| Credential stuffing | Reused/leaked password attacks | `scrypt` `N=2^17` per-user salt, HIBP k-anonymity leak block, per-IP & per-account attempt caps, generic 401 errors |
+| Account-linking takeover | OAuth or unverified email auto-merged onto phone account | Match strictly by `(provider, subject)` in `auth_identities`, verify OIDC `email_verified=true` & `nonce`, forbid silent merge by email alone without OTP/re-auth, require OTP-verified `+91` phone at pool join |
 
 ## 7. Security tests required before launch
 - RLS test suite (every role x table x operation).

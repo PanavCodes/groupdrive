@@ -21,6 +21,15 @@ export async function POST(req: NextRequest) {
   if (!session || session.role !== "buyer") {
     return NextResponse.json({ error: "Sign in as a pool buyer to confirm award." }, { status: 401 });
   }
+  if (!session.hasVerifiedPhone) {
+    return NextResponse.json(
+      {
+        error: "Verify your +91 mobile number via OTP before confirming an awarded bid.",
+        code: "PHONE_VERIFICATION_REQUIRED",
+      },
+      { status: 403 }
+    );
+  }
 
   const rawBody = await parseJsonBody<unknown>(req);
   const parsed = confirmAwardSchema.safeParse(rawBody);
